@@ -5,6 +5,10 @@ import androidx.lifecycle.lifecycleScope
 import ir.behfar.lifemanager.data.remote.ArianetAuthClient
 import ir.behfar.lifemanager.data.remote.ArianetSession
 import ir.behfar.lifemanager.data.remote.SyncScheduler
+import ir.behfar.lifemanager.data.local.AccountEntity
+import ir.behfar.lifemanager.data.local.LifeManagerDatabase
+import ir.behfar.lifemanager.data.local.LifeManagerRepository
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,7 +56,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val sessionStore = ir.behfar.lifemanager.data.local.SessionStore(this)
             val savedSession = sessionStore.load()
+            val database = LifeManagerDatabase.getInstance(this)
+            val repository = LifeManagerRepository(database, this)
             LifeManagerApp(
+                repository = repository,
                 initialSession = savedSession,
                 persistSession = { session -> sessionStore.save(session) },
                 authenticate = { email, password, isSignUp, displayName ->
@@ -82,12 +89,14 @@ private val tabs = listOf(
 
 @Composable
 fun LifeManagerApp(
+    repository: LifeManagerRepository,
     initialSession: ArianetSession?,
     persistSession: (ArianetSession) -> Unit,
     authenticate: suspend (String, String, Boolean, String) -> ArianetSession?
 ) {
 
     var selected by remember { mutableIntStateOf(0) }
+    var showAccounts by remember { mutableStateOf(false) }
     var session by remember { mutableStateOf(initialSession) }
 
     MaterialTheme(
@@ -165,17 +174,15 @@ fun LifeManagerApp(
                             onNavigate = { selected = it }
                         )
 
-                        1 -> SectionScreen(
-                            "امور مالی",
-                            listOf(
-                                "ثبت تراکنش",
-                                "حساب‌های بانکی و نقدی",
-                                "بودجه ماهانه",
-                                "بدهی و طلب",
-                                "اقساط و وام",
-                                "پس‌انداز"
+                        1 -> if (showAccounts) {
+                            AccountsScreen(
+                                userId = session!!.userId,
+                                repository = repository,
+                                onBack = { showAccounts = false }
                             )
-                        )
+                        } else {
+                            FinanceScreen(onOpenAccounts = { showAccounts = true })
+                        }
 
                         2 -> SectionScreen(
                             "مدیریت کارها",
@@ -711,5 +718,115 @@ private fun SectionScreen(
                 )
             }
         }
+    }
+}
+
+
+@Composable
+private fun FinanceScreen(onOpenAccounts: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Bg).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("امور مالی", color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        FinanceMenuItem("حساب‌های بانکی و نقدی", "مدیریت حساب‌ها و موجودی", onOpenAccounts)
+        FinanceMenuItem("ثبت تراکنش", "به‌زودی فعال می‌شود", {})
+        FinanceMenuItem("بودجه ماهانه", "به‌زودی فعال می‌شود", {})
+        FinanceMenuItem("بدهی و طلب", "به‌زودی فعال می‌شود", {})
+        FinanceMenuItem("اقساط و وام", "به‌زودی فعال می‌شود", {})
+        FinanceMenuItem("پس‌انداز", "به‌زودی فعال می‌شود", {})
+    }
+}
+
+@Composable
+private fun FinanceMenuItem(title: String, subtitle: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp)).clickable(onClick = onClick).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = White, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Muted, fontSize = 12.sp)
+        }
+        Icon(Icons.Rounded.ChevronLeft, null, tint = Mint)
+    }
+}
+
+@Composable
+private fun AccountsScreen(userId: String, repository: LifeManagerRepository, onBack: () -> Unit) {
+    val accounts by repository.observeAccounts(userId).collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var showAdd by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("cash") }
+    var balance by remember { mutableStateOf("0") }
+    var note by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
+            Text("حساب‌های من", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { showAdd = true; error = null }) { Icon(Icons.Rounded.AddCircle, "افزودن حساب", tint = Mint) }
+        }
+        val total = accounts.sumOf { it.openingBalanceToman }
+        Column(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(18.dp)).padding(18.dp)) {
+            Text("مجموع موجودی اولیه", color = Muted, fontSize = 13.sp)
+            Text("$total تومان", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+        if (accounts.isEmpty()) {
+            Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(Icons.Rounded.AccountBalanceWallet, null, tint = Muted, modifier = Modifier.size(48.dp))
+                Text("هنوز حسابی ثبت نکرده‌ای.", color = Muted)
+                Button(onClick = { showAdd = true }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("افزودن اولین حساب", color = Bg) }
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                items(accounts.size) { index ->
+                    val account = accounts[index]
+                    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (account.accountType == "bank") Icons.Rounded.AccountBalance else Icons.Rounded.Wallet, null, tint = Mint, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(account.name, color = White, fontWeight = FontWeight.SemiBold)
+                            Text(if (account.accountType == "bank") "حساب بانکی" else "نقدی", color = Muted, fontSize = 12.sp)
+                            if (account.note.isNotBlank()) Text(account.note, color = Muted, fontSize = 11.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("\${account.openingBalanceToman} تومان", color = Mint, fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { scope.launch { repository.deleteAccount(account) } }) { Text("حذف", color = Red) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAdd) {
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("افزودن حساب", color = White) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام حساب") }, singleLine = true)
+                    Text("نوع حساب", color = Muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = type == "cash", onClick = { type = "cash" }, label = { Text("نقدی") })
+                        FilterChip(selected = type == "bank", onClick = { type = "bank" }, label = { Text("بانکی") })
+                    }
+                    OutlinedTextField(value = balance, onValueChange = { balance = it.filter { ch -> ch.isDigit() || ch == ',' } }, label = { Text("موجودی اولیه (تومان)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("توضیحات (اختیاری)") })
+                    error?.let { Text(it, color = Red, fontSize = 12.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val amount = balance.replace(",", "").toLongOrNull()
+                    if (name.isBlank()) error = "نام حساب را وارد کن."
+                    else if (amount == null || amount < 0) error = "موجودی معتبر وارد کن."
+                    else scope.launch {
+                        repository.saveAccount(AccountEntity(userId = userId, name = name.trim(), accountType = type, openingBalanceToman = amount, note = note.trim()))
+                        name = ""; balance = "0"; note = ""; type = "cash"; showAdd = false
+                    }
+                }) { Text("ذخیره") }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("انصراف") } },
+            containerColor = Panel, titleContentColor = White, textContentColor = White
+        )
     }
 }
