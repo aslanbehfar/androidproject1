@@ -14,6 +14,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Upsert
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
+import ir.behfar.lifemanager.data.remote.SyncScheduler
 import java.util.UUID
 
 @Entity(
@@ -158,8 +159,8 @@ abstract class LifeManagerDatabase : RoomDatabase() {
 
 /**
  * Local-first writes: the change and its sync-queue record are committed
- * atomically. The remote worker will consume the queue after Supabase
- * credentials and authentication are configured.
+ * atomically. The remote worker consumes the queue when an authenticated Arianet
+ * session is available and network connectivity is restored.
  */
 class LifeManagerRepository(
     private val database: LifeManagerDatabase,
