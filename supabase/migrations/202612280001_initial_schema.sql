@@ -1,6 +1,5 @@
 -- LifeManager initial schema for Arianet BaaS (PostgreSQL).
 -- Monetary values are stored as integer TOMAN to avoid floating-point rounding.
-create extension if not exists pgcrypto;
 
 create or replace function public.set_updated_at()
 returns trigger
