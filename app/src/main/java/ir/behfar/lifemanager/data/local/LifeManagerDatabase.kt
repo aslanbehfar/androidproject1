@@ -100,6 +100,9 @@ interface LifeManagerDao {
     @Query("SELECT * FROM accounts WHERE id = :id LIMIT 1")
     suspend fun getAccountById(id: String): AccountEntity?
 
+    @Query("UPDATE accounts SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun markAccountDeleted(id: String, updatedAt: Long)
+
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun getTransactionById(id: String): TransactionEntity?
 
@@ -173,6 +176,15 @@ class LifeManagerRepository(
         database.withTransaction {
             dao.upsertAccount(account.copy(updatedAt = System.currentTimeMillis()))
             dao.enqueue(SyncOperationEntity("account", account.id, "upsert"))
+        }
+        SyncScheduler.enqueueNow(appContext)
+    }
+
+    suspend fun deleteAccount(account: AccountEntity) {
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            dao.markAccountDeleted(account.id, now)
+            dao.enqueue(SyncOperationEntity("account", account.id, "upsert", queuedAt = now))
         }
         SyncScheduler.enqueueNow(appContext)
     }
