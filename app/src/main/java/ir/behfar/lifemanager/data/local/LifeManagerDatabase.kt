@@ -117,6 +117,9 @@ interface LifeManagerDao {
     @Query("SELECT * FROM daily_notes WHERE userId = :userId AND dateKey = :dateKey LIMIT 1")
     fun observeDailyNote(userId: String, dateKey: String): Flow<DailyNoteEntity?>
 
+    @Query("SELECT * FROM daily_notes WHERE userId = :userId ORDER BY dateKey")
+    fun observeDailyNotes(userId: String): Flow<List<DailyNoteEntity>>
+
     @Query("SELECT * FROM accounts WHERE id = :id LIMIT 1")
     suspend fun getAccountById(id: String): AccountEntity?
 
@@ -239,6 +242,7 @@ class LifeManagerRepository(
 
     suspend fun saveDailyNote(note: DailyNoteEntity) { dao.upsertDailyNote(note.copy(updatedAt = System.currentTimeMillis())) }
     fun observeDailyNote(userId: String, dateKey: String) = dao.observeDailyNote(userId, dateKey)
+    fun observeDailyNotes(userId: String) = dao.observeDailyNotes(userId)
 
     fun observeAccounts(userId: String) = dao.observeAccounts(userId)
     fun observeTransactions(userId: String) = dao.observeTransactions(userId)
