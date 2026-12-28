@@ -1,6 +1,12 @@
 package ir.behfar.lifemanager
 
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import ir.behfar.lifemanager.data.remote.ArianetAuthClient
+import ir.behfar.lifemanager.data.remote.ArianetSession
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -41,7 +47,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            LifeManagerApp()
+            LifeManagerApp(
+                authenticate = { email, password, isSignUp, displayName ->
+                    withContext(Dispatchers.IO) {
+                        val client = ArianetAuthClient()
+                        if (isSignUp) client.signUp(email, password, displayName)
+                        else client.signInWithPassword(email, password)
+                    }
+                }
+            )
         }
     }
 }
@@ -60,10 +74,12 @@ private val tabs = listOf(
 )
 
 @Composable
-fun LifeManagerApp() {
+fun LifeManagerApp(
+    authenticate: suspend (String, String, Boolean, String) -> ArianetSession?
+) {
 
     var selected by remember { mutableIntStateOf(0) }
-    var showAuth by remember { mutableStateOf(true) }
+    var session by remember { mutableStateOf<ArianetSession?>(null) }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -80,12 +96,11 @@ fun LifeManagerApp() {
             LocalLayoutDirection provides LayoutDirection.Rtl
         ) {
 
-            if (showAuth) {
+            if (session == null) {
 
                 AuthScreen(
-                    onLogin = {
-                        showAuth = false
-                    }
+                    authenticate = authenticate,
+                    onAuthenticated = { session = it }
                 )
 
             } else {
@@ -190,7 +205,8 @@ fun LifeManagerApp() {
 
 @Composable
 private fun AuthScreen(
-    onLogin: () -> Unit
+    authenticate: suspend (String, String, Boolean, String) -> ArianetSession?,
+    onAuthenticated: (ArianetSession) -> Unit
 ) {
 
     var mode by remember { mutableStateOf("ورود") }
@@ -198,153 +214,112 @@ private fun AuthScreen(
     var identity by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     Box(
-        Modifier
-            .fillMaxSize()
-            .background(Bg)
-            .padding(24.dp),
+        Modifier.fillMaxSize().background(Bg).padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-
             Box(
-                Modifier
-                    .size(76.dp)
-                    .background(Panel2, CircleShape),
+                Modifier.size(76.dp).background(Panel2, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    Icons.Rounded.AutoAwesome,
-                    null,
-                    tint = Mint,
-                    modifier = Modifier.size(38.dp)
-                )
+                Icon(Icons.Rounded.AutoAwesome, null, tint = Mint, modifier = Modifier.size(38.dp))
             }
 
-            Text(
-                "LifeManager",
-                color = White,
-                fontSize = 29.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                "مدیریت هوشمند زندگی و امور مالی",
-                color = Muted
-            )
+            Text("LifeManager", color = White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+            Text("مدیریت هوشمند زندگی و امور مالی", color = Muted)
 
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Panel, RoundedCornerShape(14.dp))
-                    .padding(4.dp)
+                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(4.dp)
             ) {
-
-                listOf("ورود", "ثبت‌نام").forEach {
-
+                listOf("ورود", "ثبت‌نام").forEach { option ->
                     Box(
-                        Modifier
-                            .weight(1f)
-                            .background(
-                                if (mode == it) Panel2 else Color.Transparent,
-                                RoundedCornerShape(10.dp)
-                            )
+                        Modifier.weight(1f)
+                            .background(if (mode == option) Panel2 else Color.Transparent, RoundedCornerShape(10.dp))
                             .clickable {
-                                mode = it
-                            }
-                            .padding(12.dp),
+                                mode = option
+                                error = null
+                                info = null
+                            }.padding(12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-
-                        Text(
-                            it,
-                            color = if (mode == it) Mint else Muted,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Text(option, color = if (mode == option) Mint else Muted, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
 
             if (mode == "ثبت‌نام") {
-
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("نام نمایشی") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    value = name, onValueChange = { name = it },
+                    label = { Text("نام نمایشی") }, modifier = Modifier.fillMaxWidth(), singleLine = true
                 )
             }
 
             OutlinedTextField(
-                value = identity,
-                onValueChange = { identity = it },
-                label = { Text("ایمیل یا شماره موبایل") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Email
-                )
+                value = identity, onValueChange = { identity = it },
+                label = { Text("ایمیل") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
             )
 
             OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text("رمز عبور") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                visualTransformation = if (showPassword) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
+                value = password, onValueChange = { password = it },
+                label = { Text("رمز عبور") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
-                    IconButton(
-                        onClick = { showPassword = !showPassword }
-                    ) {
-                        Icon(
-                            if (showPassword)
-                                Icons.Rounded.VisibilityOff
-                            else
-                                Icons.Rounded.Visibility,
-                            contentDescription = "نمایش رمز"
-                        )
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, contentDescription = "نمایش رمز")
                     }
                 }
             )
 
+            error?.let { Text(it, color = Red, fontSize = 12.sp, textAlign = TextAlign.Center) }
+            info?.let { Text(it, color = Mint, fontSize = 12.sp, textAlign = TextAlign.Center) }
+
             Button(
+                enabled = !busy,
                 onClick = {
-                    if (
-                        identity.isNotBlank() &&
-                        password.isNotBlank() &&
-                        (mode == "ورود" || name.isNotBlank())
-                    ) {
-                        onLogin()
+                    error = null
+                    info = null
+                    if (!identity.contains("@") || identity.isBlank()) {
+                        error = "لطفاً ایمیل معتبر وارد کن."
+                    } else if (password.length < 6) {
+                        error = "رمز عبور باید حداقل ۶ کاراکتر باشد."
+                    } else if (mode == "ثبت‌نام" && name.isBlank()) {
+                        error = "نام نمایشی را وارد کن."
+                    } else {
+                        busy = true
+                        scope.launch {
+                            try {
+                                val result = authenticate(identity.trim(), password, mode == "ثبت‌نام", name)
+                                if (result != null) onAuthenticated(result)
+                                else info = "حساب ساخته شد. اگر تأیید ایمیل فعال است، ایمیلت را تأیید کن و سپس وارد شو."
+                            } catch (e: Exception) {
+                                error = e.message ?: "ارتباط با سرور برقرار نشد."
+                            } finally {
+                                busy = false
+                            }
+                        }
                     }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(14.dp)
             ) {
-
-                Text(
-                    if (mode == "ورود") "ورود به حساب" else "ایجاد حساب",
-                    fontSize = 16.sp
-                )
+                if (busy) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Bg, strokeWidth = 2.dp)
+                } else {
+                    Text(if (mode == "ورود") "ورود به حساب" else "ایجاد حساب", fontSize = 16.sp)
+                }
             }
 
-            Text(
-                "ورود با ایمیل یا شماره موبایل",
-                color = Muted,
-                fontSize = 12.sp
-            )
+            Text("ورود و ثبت‌نام با ایمیل از طریق سرور آریانت", color = Muted, fontSize = 12.sp)
         }
     }
 }
