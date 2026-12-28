@@ -1,4 +1,4 @@
--- LifeManager initial Supabase schema.
+-- LifeManager initial schema for Arianet BaaS (PostgreSQL).
 -- Monetary values are stored as integer TOMAN to avoid floating-point rounding.
 create extension if not exists pgcrypto;
 
@@ -282,14 +282,14 @@ begin
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "member_access" on public.%I', t);
     execute format(
-      'create policy "member_access" on public.%I for all using (owner_id = auth.uid() or public.is_space_member(shared_space_id)) with check (owner_id = auth.uid() or public.is_space_member(shared_space_id))',
+      'create policy "member_access" on public.%I for all using (owner_id = auth.uid() and (shared_space_id is null or public.is_space_member(shared_space_id))) with check (owner_id = auth.uid() and (shared_space_id is null or public.is_space_member(shared_space_id)))',
       t
     );
   end loop;
 end;
 $$;
 
--- A profile row is created automatically after Supabase Auth sign-up.
+-- A profile row is created automatically after Arianet Auth sign-up.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
