@@ -6,6 +6,7 @@ import ir.behfar.lifemanager.data.remote.ArianetAuthClient
 import ir.behfar.lifemanager.data.remote.ArianetSession
 import ir.behfar.lifemanager.data.remote.SyncScheduler
 import ir.behfar.lifemanager.data.local.AccountEntity
+import ir.behfar.lifemanager.data.local.DailyNoteEntity
 import ir.behfar.lifemanager.data.local.LifeManagerDatabase
 import ir.behfar.lifemanager.data.local.LifeManagerRepository
 import androidx.compose.runtime.collectAsState
@@ -24,6 +25,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -190,14 +195,9 @@ fun LifeManagerApp(
                             FinanceScreen(onOpenAccounts = { showAccounts = true })
                         }
 
-                        2 -> SectionScreen(
-                            "مدیریت کارها",
-                            listOf(
-                                "کارهای امروز",
-                                "کارهای آینده",
-                                "کارهای انجام‌شده",
-                                "افزودن کار"
-                            )
+                        2 -> CalendarNotesScreen(
+                            userId = session!!.userId,
+                            repository = repository
                         )
 
                         3 -> SectionScreen(
@@ -727,6 +727,63 @@ private fun SectionScreen(
     }
 }
 
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CalendarNotesScreen(userId: String, repository: LifeManagerRepository) {
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var content by remember { mutableStateOf("") }
+    var showPicker by remember { mutableStateOf(false) }
+    var savedMessage by remember { mutableStateOf<String?>(null) }
+    val dateKey = selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
+    val existing by repository.observeDailyNote(userId, dateKey).collectAsState(initial = null)
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(existing?.dateKey, existing?.updatedAt) {
+        content = existing?.content.orEmpty()
+        savedMessage = null
+    }
+
+    Column(Modifier.fillMaxSize().background(Bg).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("تقویم و یادداشت‌های روزانه", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(16.dp)).clickable { showPicker = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CalendarMonth, null, tint = Mint)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("تاریخ انتخاب‌شده", color = Muted, fontSize = 12.sp)
+                Text(dateKey, color = White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Icon(Icons.Rounded.EditCalendar, null, tint = Mint)
+        }
+        OutlinedButton(onClick = { selectedDate = LocalDate.now() }, modifier = Modifier.fillMaxWidth()) { Text("رفتن به امروز") }
+        Text("یادداشت این روز", color = White, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(value = content, onValueChange = { content = it; savedMessage = null }, modifier = Modifier.fillMaxWidth().weight(1f), placeholder = { Text("هر چیزی که می‌خواهی برای این روز ثبت کنی بنویس…") }, minLines = 6, maxLines = 12)
+        savedMessage?.let { Text(it, color = Mint, fontSize = 12.sp) }
+        Button(onClick = {
+            scope.launch {
+                repository.saveDailyNote(DailyNoteEntity(userId = userId, dateKey = dateKey, content = content))
+                savedMessage = "یادداشت این روز ذخیره شد."
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Save, null)
+            Spacer(Modifier.width(8.dp))
+            Text("ذخیره یادداشت")
+        }
+    }
+
+    if (showPicker) {
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDate.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli())
+        DatePickerDialog(onDismissRequest = { showPicker = false }, confirmButton = {
+            TextButton(onClick = {
+                pickerState.selectedDateMillis?.let { selectedDate = Instant.ofEpochMilli(it).atZone(ZoneId.of("UTC")).toLocalDate() }
+                showPicker = false
+            }) { Text("انتخاب") }
+        }, dismissButton = { TextButton(onClick = { showPicker = false }) { Text("انصراف") } }) {
+            DatePicker(state = pickerState)
+        }
+    }
+}
 
 @Composable
 private fun FinanceScreen(onOpenAccounts: () -> Unit) {
