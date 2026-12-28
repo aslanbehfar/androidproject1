@@ -5,6 +5,8 @@ import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Index
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -70,6 +72,18 @@ data class TaskEntity(
 )
 
 @Entity(
+    tableName = "daily_notes",
+    primaryKeys = ["userId", "dateKey"],
+    indices = [Index("dateKey")]
+)
+data class DailyNoteEntity(
+    val userId: String,
+    val dateKey: String,
+    val content: String,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
     tableName = "sync_queue",
     primaryKeys = ["entityType", "entityId"],
     indices = [Index("queuedAt")]
@@ -96,6 +110,12 @@ interface LifeManagerDao {
 
     @Upsert
     suspend fun enqueue(operation: SyncOperationEntity)
+
+    @Upsert
+    suspend fun upsertDailyNote(note: DailyNoteEntity)
+
+    @Query("SELECT * FROM daily_notes WHERE userId = :userId AND dateKey = :dateKey LIMIT 1")
+    fun observeDailyNote(userId: String, dateKey: String): Flow<DailyNoteEntity?>
 
     @Query("SELECT * FROM accounts WHERE id = :id LIMIT 1")
     suspend fun getAccountById(id: String): AccountEntity?
@@ -137,15 +157,23 @@ interface LifeManagerDao {
         AccountEntity::class,
         TransactionEntity::class,
         TaskEntity::class,
-        SyncOperationEntity::class
+        SyncOperationEntity::class,
+        DailyNoteEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class LifeManagerDatabase : RoomDatabase() {
     abstract fun lifeManagerDao(): LifeManagerDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS daily_notes (userId TEXT NOT NULL, dateKey TEXT NOT NULL, content TEXT NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(userId, dateKey))""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_daily_notes_dateKey ON daily_notes(dateKey)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: LifeManagerDatabase? = null
 
@@ -155,6 +183,7 @@ abstract class LifeManagerDatabase : RoomDatabase() {
                     context.applicationContext,
                     LifeManagerDatabase::class.java,
                     "lifemanager.db"
+                    .addMigrations(MIGRATION_1_2)
                 ).build().also { INSTANCE = it }
             }
     }
@@ -208,6 +237,9 @@ class LifeManagerRepository(
         }
         SyncScheduler.enqueueNow(appContext)
     }
+
+    suspend fun saveDailyNote(note: DailyNoteEntity) { dao.upsertDailyNote(note.copy(updatedAt = System.currentTimeMillis())) }
+    fun observeDailyNote(userId: String, dateKey: String) = dao.observeDailyNote(userId, dateKey)
 
     fun observeAccounts(userId: String) = dao.observeAccounts(userId)
     fun observeTransactions(userId: String) = dao.observeTransactions(userId)
