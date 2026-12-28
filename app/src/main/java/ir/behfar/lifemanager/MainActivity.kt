@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -111,7 +113,11 @@ fun LifeManagerApp(
     ) {
 
         CompositionLocalProvider(
-            LocalLayoutDirection provides LayoutDirection.Rtl
+            LocalLayoutDirection provides LayoutDirection.Rtl,
+            LocalTextStyle provides LocalTextStyle.current.copy(
+                fontFamily = FontFamily.SansSerif,
+                textDirection = TextDirection.ContentOrRtl
+            )
         ) {
 
             if (session == null) {
