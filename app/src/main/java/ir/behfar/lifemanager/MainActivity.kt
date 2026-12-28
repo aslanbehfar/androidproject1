@@ -75,6 +75,11 @@ class MainActivity : ComponentActivity() {
                         if (isSignUp) client.signUp(email, password, displayName)
                         else client.signInWithPassword(email, password)
                     }
+                },
+                refreshSavedSession = { refreshToken ->
+                    withContext(Dispatchers.IO) {
+                        ArianetAuthClient().refreshSession(refreshToken)
+                    }
                 }
             )
         }
@@ -99,12 +104,28 @@ fun LifeManagerApp(
     repository: LifeManagerRepository,
     initialSession: ArianetSession?,
     persistSession: (ArianetSession) -> Unit,
-    authenticate: suspend (String, String, Boolean, String) -> ArianetSession?
+    authenticate: suspend (String, String, Boolean, String) -> ArianetSession?,
+    refreshSavedSession: suspend (String) -> ArianetSession?
 ) {
 
     var selected by remember { mutableIntStateOf(0) }
     var showAccounts by remember { mutableStateOf(false) }
     var session by remember { mutableStateOf(initialSession) }
+
+    LaunchedEffect(initialSession?.refreshToken) {
+        val token = initialSession?.refreshToken
+        if (!token.isNullOrBlank()) {
+            try {
+                val refreshed = refreshSavedSession(token)
+                if (refreshed != null) {
+                    session = refreshed
+                    persistSession(refreshed)
+                }
+            } catch (_: Exception) {
+                // Keep the encrypted cached session so the app remains usable offline.
+            }
+        }
+    }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
