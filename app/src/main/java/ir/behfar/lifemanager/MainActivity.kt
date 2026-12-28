@@ -122,7 +122,15 @@ private fun AuthScreen(
                     }
                 }
             }
-            if (mode == "ثبت‌نام") OutlinedTextField(name, setName, label = { Text("نام نمایشی") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            if (mode == "ثبت‌نام") {
+    OutlinedTextField(
+        value = name,
+        onValueChange = { name = it },
+        label = { Text("نام نمایشی") },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true
+    )
+}
             OutlinedTextField(identity, setIdentity, label = { Text("ایمیل یا شماره موبایل") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(password, setPassword, label = { Text("رمز عبور") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
