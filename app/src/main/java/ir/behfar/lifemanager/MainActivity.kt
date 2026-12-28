@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.lifecycle.lifecycleScope
 import ir.behfar.lifemanager.data.remote.ArianetAuthClient
 import ir.behfar.lifemanager.data.remote.ArianetSession
+import ir.behfar.lifemanager.data.remote.SyncScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,6 +47,8 @@ private val Blue = Color(0xFF8A9BFF)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SyncScheduler.schedulePeriodic(this)
+        SyncScheduler.enqueueNow(this)
         setContent {
             val sessionStore = ir.behfar.lifemanager.data.local.SessionStore(this)
             val savedSession = sessionStore.load()
