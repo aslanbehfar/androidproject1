@@ -729,36 +729,104 @@ private fun SectionScreen(
 
 
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CalendarNotesScreen(userId: String, repository: LifeManagerRepository) {
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var content by remember { mutableStateOf("") }
-    var showPicker by remember { mutableStateOf(false) }
     var savedMessage by remember { mutableStateOf<String?>(null) }
     val dateKey = selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
     val existing by repository.observeDailyNote(userId, dateKey).collectAsState(initial = null)
+    val allNotes by repository.observeDailyNotes(userId).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    val jalali = remember(selectedDate) { gregorianToJalali(selectedDate) }
+    val monthNames = listOf("فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند")
+    val weekNames = listOf("ش", "ی", "د", "س", "چ", "پ", "ج")
+    val monthStart = remember(jalali.year, jalali.month) { jalaliToGregorian(jalali.year, jalali.month, 1) }
+    val offset = (monthStart.dayOfWeek.value + 1) % 7
+    val isLeap = jalaliToGregorian(jalali.year + 1, 1, 1).toEpochDay() -
+        jalaliToGregorian(jalali.year, 1, 1).toEpochDay() == 366L
+    val monthLength = when {
+        jalali.month <= 6 -> 31
+        jalali.month <= 11 -> 30
+        isLeap -> 30
+        else -> 29
+    }
+    val savedKeys = remember(allNotes) { allNotes.filter { it.content.isNotBlank() }.map { it.dateKey }.toSet() }
 
     LaunchedEffect(existing?.dateKey, existing?.updatedAt) {
         content = existing?.content.orEmpty()
         savedMessage = null
     }
 
-    Column(Modifier.fillMaxSize().background(Bg).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("تقویم و یادداشت‌های روزانه", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(16.dp)).clickable { showPicker = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.CalendarMonth, null, tint = Mint)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("تاریخ انتخاب‌شده", color = Muted, fontSize = 12.sp)
-                Text(dateKey, color = White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+    Column(
+        Modifier.fillMaxSize().background(Bg).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("تقویم و یادداشت‌های روزانه", color = White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                IconButton(onClick = {
+                    val previous = jalaliToGregorian(jalali.year, jalali.month, 1).minusDays(1)
+                    selectedDate = previous
+                }) { Icon(Icons.Rounded.ChevronRight, "ماه قبل", tint = Mint) }
+                Text("${monthNames[jalali.month - 1]} ${jalali.year.toPersianDigits()}", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                IconButton(onClick = {
+                    selectedDate = jalaliToGregorian(jalali.year, jalali.month, 1).plusMonths(1)
+                }) { Icon(Icons.Rounded.ChevronLeft, "ماه بعد", tint = Mint) }
             }
-            Icon(Icons.Rounded.EditCalendar, null, tint = Mint)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                weekNames.forEach { day ->
+                    Box(Modifier.weight(1f).height(30.dp), contentAlignment = Alignment.Center) {
+                        Text(day, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            val cells = List(offset) { null } + (1..monthLength).map { it }
+            cells.chunked(7).forEach { week ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    week.forEach { day ->
+                        if (day == null) {
+                            Box(Modifier.weight(1f).height(42.dp))
+                        } else {
+                            val gregorianDay = jalaliToGregorian(jalali.year, jalali.month, day)
+                            val key = gregorianDay.format(DateTimeFormatter.ISO_LOCAL_DATE)
+                            val isSelected = gregorianDay == selectedDate
+                            val hasNote = key in savedKeys
+                            Column(
+                                Modifier.weight(1f).height(42.dp)
+                                    .background(if (isSelected) Mint.copy(alpha = 0.22f) else Color.Transparent, RoundedCornerShape(10.dp))
+                                    .clickable { selectedDate = gregorianDay },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(day.toString().toPersianDigits(), color = if (isSelected) Mint else White, fontSize = 14.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                                Box(Modifier.size(4.dp).background(if (hasNote) Mint else Color.Transparent, CircleShape))
+                            }
+                        }
+                    }
+                    repeat(7 - week.size) { Box(Modifier.weight(1f).height(42.dp)) }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).background(Mint, CircleShape))
+                Spacer(Modifier.width(6.dp))
+                Text("این روز یادداشت دارد", color = Muted, fontSize = 11.sp)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { selectedDate = LocalDate.now() }) { Text("امروز", color = Mint) }
+            }
         }
-        OutlinedButton(onClick = { selectedDate = LocalDate.now() }, modifier = Modifier.fillMaxWidth()) { Text("رفتن به امروز") }
-        Text("یادداشت این روز", color = White, fontWeight = FontWeight.SemiBold)
-        OutlinedTextField(value = content, onValueChange = { content = it; savedMessage = null }, modifier = Modifier.fillMaxWidth().weight(1f), placeholder = { Text("هر چیزی که می‌خواهی برای این روز ثبت کنی بنویس…") }, minLines = 6, maxLines = 12)
+        Text(
+            "${jalali.day.toString().toPersianDigits()} ${monthNames[jalali.month - 1]} ${jalali.year.toString().toPersianDigits()}",
+            color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
+        )
+        OutlinedTextField(
+            value = content,
+            onValueChange = { content = it; savedMessage = null },
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            placeholder = { Text("یادداشت‌ها و کارهای این روز را بنویس…") },
+            minLines = 4,
+            maxLines = 8
+        )
         savedMessage?.let { Text(it, color = Mint, fontSize = 12.sp) }
         Button(onClick = {
             scope.launch {
@@ -771,18 +839,62 @@ private fun CalendarNotesScreen(userId: String, repository: LifeManagerRepositor
             Text("ذخیره یادداشت")
         }
     }
+}
 
-    if (showPicker) {
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDate.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli())
-        DatePickerDialog(onDismissRequest = { showPicker = false }, confirmButton = {
-            TextButton(onClick = {
-                pickerState.selectedDateMillis?.let { selectedDate = Instant.ofEpochMilli(it).atZone(ZoneId.of("UTC")).toLocalDate() }
-                showPicker = false
-            }) { Text("انتخاب") }
-        }, dismissButton = { TextButton(onClick = { showPicker = false }) { Text("انصراف") } }) {
-            DatePicker(state = pickerState)
-        }
+private data class JalaliDate(val year: Int, val month: Int, val day: Int)
+
+private fun gregorianToJalali(date: LocalDate): JalaliDate {
+    val gy = date.year
+    val gm = date.monthValue
+    val gd = date.dayOfMonth
+    val monthDays = intArrayOf(0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
+    val gy2 = if (gm > 2) gy + 1 else gy
+    var days = 355666 + 365 * gy + (gy2 + 3) / 4 - (gy2 + 99) / 100 + (gy2 + 399) / 400 + gd + monthDays[gm - 1]
+    var jy = -1595 + 33 * (days / 12053)
+    days %= 12053
+    jy += 4 * (days / 1461)
+    days %= 1461
+    if (days > 365) {
+        jy += (days - 1) / 365
+        days = (days - 1) % 365
     }
+    val jm = if (days < 186) 1 + days / 31 else 7 + (days - 186) / 30
+    val jd = 1 + if (days < 186) days % 31 else (days - 186) % 30
+    return JalaliDate(jy, jm, jd)
+}
+
+private fun jalaliToGregorian(year: Int, month: Int, day: Int): LocalDate {
+    val jy = year + 1595
+    var days = -355668 + 365 * jy + (jy / 33) * 8 + ((jy % 33 + 3) / 4) + day
+    days += if (month < 7) (month - 1) * 31 else (month - 7) * 30 + 186
+    var gy = 400 * (days / 146097)
+    days %= 146097
+    if (days > 36524) {
+        gy += 100 * ((days - 1) / 36524)
+        days = (days - 1) % 36524
+        if (days >= 365) days++
+    }
+    gy += 4 * (days / 1461)
+    days %= 1461
+    if (days > 365) {
+        gy += (days - 1) / 365
+        days = (days - 1) % 365
+    }
+    val gd = days + 1
+    val leap = gy % 4 == 0 && (gy % 100 != 0 || gy % 400 == 0)
+    val monthLengths = intArrayOf(31, if (leap) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    var gm = 1
+    var remaining = gd
+    while (gm <= 12 && remaining > monthLengths[gm - 1]) {
+        remaining -= monthLengths[gm - 1]
+        gm++
+    }
+    return LocalDate.of(gy, gm, remaining)
+}
+
+private fun String.toPersianDigits(): String {
+    val digits = charArrayOf('۰','۱','۲','۳','۴','۵','۶','۷','۸','۹')
+    return map { ch -> if (ch in '0'..'9') digits[ch - '0'] else ch }.joinToString("")
 }
 
 @Composable
