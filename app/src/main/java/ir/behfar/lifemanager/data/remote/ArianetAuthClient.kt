@@ -73,6 +73,19 @@ class ArianetAuthClient(
             .header("Content-Type", "application/json")
             .post(payload.toString().toRequestBody(jsonType))
 
+    fun refreshSession(refreshToken: String): ArianetSession? {
+        if (refreshToken.isBlank()) return null
+        val request = request(
+            "/auth/v1/token?grant_type=refresh_token",
+            JSONObject().put("refresh_token", refreshToken)
+        ).build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException(errorMessage(body, response.code))
+            return sessionOrNull(JSONObject(body))
+        }
+    }
+
     private fun sessionOrNull(json: JSONObject): ArianetSession? {
         val access = json.optString("access_token").takeIf { it.isNotBlank() } ?: return null
         val user = json.optJSONObject("user") ?: return null
