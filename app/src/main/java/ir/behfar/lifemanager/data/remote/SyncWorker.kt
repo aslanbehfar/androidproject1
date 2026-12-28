@@ -30,7 +30,7 @@ class SyncWorker(
             val pending = dao.getPendingOperations(100)
             for (operation in pending) {
                 try {
-                    fun send(current: ArianetSession) {
+                    suspend fun send(current: ArianetSession) {
                         when (operation.entityType) {
                             "account" -> {
                                 val item = dao.getAccountById(operation.entityId)
