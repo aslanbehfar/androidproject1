@@ -54,5 +54,8 @@ dependencies {
     // Networking dependency retained for the upcoming authenticated sync layer.
     implementation("com.squareup.okhttp3:okhttp:5.1.0")
 
+    // Reliable background synchronization when a network is available.
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
