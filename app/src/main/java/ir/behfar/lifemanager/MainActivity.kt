@@ -47,7 +47,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            val sessionStore = ir.behfar.lifemanager.data.local.SessionStore(this)
+            val savedSession = sessionStore.load()
             LifeManagerApp(
+                initialSession = savedSession,
+                persistSession = { session -> sessionStore.save(session) },
                 authenticate = { email, password, isSignUp, displayName ->
                     withContext(Dispatchers.IO) {
                         val client = ArianetAuthClient()
@@ -75,11 +79,13 @@ private val tabs = listOf(
 
 @Composable
 fun LifeManagerApp(
+    initialSession: ArianetSession?,
+    persistSession: (ArianetSession) -> Unit,
     authenticate: suspend (String, String, Boolean, String) -> ArianetSession?
 ) {
 
     var selected by remember { mutableIntStateOf(0) }
-    var session by remember { mutableStateOf<ArianetSession?>(null) }
+    var session by remember { mutableStateOf(initialSession) }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -100,7 +106,10 @@ fun LifeManagerApp(
 
                 AuthScreen(
                     authenticate = authenticate,
-                    onAuthenticated = { session = it }
+                    onAuthenticated = {
+                        session = it
+                        persistSession(it)
+                    }
                 )
 
             } else {
