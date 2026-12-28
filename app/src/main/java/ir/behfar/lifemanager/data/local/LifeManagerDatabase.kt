@@ -96,6 +96,15 @@ interface LifeManagerDao {
     @Upsert
     suspend fun enqueue(operation: SyncOperationEntity)
 
+    @Query("SELECT * FROM accounts WHERE id = :id LIMIT 1")
+    suspend fun getAccountById(id: String): AccountEntity?
+
+    @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
+    suspend fun getTransactionById(id: String): TransactionEntity?
+
+    @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
+    suspend fun getTaskById(id: String): TaskEntity?
+
     @Query("SELECT * FROM accounts WHERE userId = :userId AND isDeleted = 0 ORDER BY name")
     fun observeAccounts(userId: String): Flow<List<AccountEntity>>
 
@@ -152,26 +161,39 @@ abstract class LifeManagerDatabase : RoomDatabase() {
  * atomically. The remote worker will consume the queue after Supabase
  * credentials and authentication are configured.
  */
-class LifeManagerRepository(private val database: LifeManagerDatabase) {
+class LifeManagerRepository(
+    private val database: LifeManagerDatabase,
+    context: Context
+) {
     private val dao = database.lifeManagerDao()
+    private val appContext = context.applicationContext
 
-    suspend fun saveAccount(account: AccountEntity) = database.withTransaction {
-        dao.upsertAccount(account.copy(updatedAt = System.currentTimeMillis()))
-        dao.enqueue(SyncOperationEntity("account", account.id, "upsert"))
+    suspend fun saveAccount(account: AccountEntity) {
+        database.withTransaction {
+            dao.upsertAccount(account.copy(updatedAt = System.currentTimeMillis()))
+            dao.enqueue(SyncOperationEntity("account", account.id, "upsert"))
+        }
+        SyncScheduler.enqueueNow(appContext)
     }
 
-    suspend fun saveTransaction(transaction: TransactionEntity) = database.withTransaction {
+    suspend fun saveTransaction(transaction: TransactionEntity) {
         require(transaction.amountToman > 0) { "Transaction amount must be positive." }
         require(transaction.type == "income" || transaction.type == "expense") {
             "Transaction type must be income or expense."
         }
-        dao.upsertTransaction(transaction.copy(updatedAt = System.currentTimeMillis()))
-        dao.enqueue(SyncOperationEntity("transaction", transaction.id, "upsert"))
+        database.withTransaction {
+            dao.upsertTransaction(transaction.copy(updatedAt = System.currentTimeMillis()))
+            dao.enqueue(SyncOperationEntity("transaction", transaction.id, "upsert"))
+        }
+        SyncScheduler.enqueueNow(appContext)
     }
 
-    suspend fun saveTask(task: TaskEntity) = database.withTransaction {
-        dao.upsertTask(task.copy(updatedAt = System.currentTimeMillis()))
-        dao.enqueue(SyncOperationEntity("task", task.id, "upsert"))
+    suspend fun saveTask(task: TaskEntity) {
+        database.withTransaction {
+            dao.upsertTask(task.copy(updatedAt = System.currentTimeMillis()))
+            dao.enqueue(SyncOperationEntity("task", task.id, "upsert"))
+        }
+        SyncScheduler.enqueueNow(appContext)
     }
 
     fun observeAccounts(userId: String) = dao.observeAccounts(userId)
