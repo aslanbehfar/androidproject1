@@ -98,9 +98,8 @@ class SyncWorker(
                 dao.upsertTransactions(transactions)
                 dao.upsertTasks(tasks)
                 dao.upsertFinanceRecords(financeRecords)
-                // Purge cached shared notes when membership/active-family access is gone.
-                if (spaceId == null) dao.deleteAllSharedDailyNotes()
-                else dao.deleteDailyNotesForSpace(spaceId)
+                // Keep only notes for the currently selected, still-authorized family.
+                dao.deleteAllSharedDailyNotes()
                 dao.upsertDailyNotes(dailyNotes)
             }
 
