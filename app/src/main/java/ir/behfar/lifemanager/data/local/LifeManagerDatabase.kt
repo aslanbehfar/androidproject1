@@ -215,6 +215,12 @@ interface LifeManagerDao {
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
     suspend fun getTaskById(id: String): TaskEntity?
 
+    @Query("SELECT * FROM tasks WHERE userId = :userId AND category = 'shared' AND isDeleted = 0")
+    suspend fun getSharedTasksForUser(userId: String): List<TaskEntity>
+
+    @Query("UPDATE tasks SET sharedSpaceId = :spaceId, updatedAt = :updatedAt WHERE userId = :userId AND category = 'shared' AND isDeleted = 0")
+    suspend fun moveSharedTasksToFamily(userId: String, spaceId: String, updatedAt: Long)
+
     @Query("SELECT * FROM accounts WHERE isDeleted = 0 AND (userId = :userId OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY name")
     fun observeAccounts(userId: String, spaceId: String?): Flow<List<AccountEntity>>
 
@@ -393,9 +399,11 @@ class LifeManagerRepository(
             dao.moveAccountsToFamily(userId, spaceId, now)
             dao.moveTransactionsToFamily(userId, spaceId, now)
             dao.moveFinanceRecordsToFamily(userId, spaceId, now)
+            dao.moveSharedTasksToFamily(userId, spaceId, now)
             dao.getAccountsForUser(userId).forEach { dao.enqueue(SyncOperationEntity("account", it.id, "upsert", queuedAt = now)) }
             dao.getTransactionsForUser(userId).forEach { dao.enqueue(SyncOperationEntity("transaction", it.id, "upsert", queuedAt = now)) }
             dao.getFinanceRecordsForUser(userId).forEach { dao.enqueue(SyncOperationEntity("finance_record", it.id, "upsert", queuedAt = now)) }
+            dao.getSharedTasksForUser(userId).forEach { dao.enqueue(SyncOperationEntity("task", it.id, "upsert", queuedAt = now)) }
         }
         SyncScheduler.enqueueNow(appContext)
     }
