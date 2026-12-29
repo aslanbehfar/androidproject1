@@ -289,6 +289,7 @@ private fun FamilyScreen(
     onBack: () -> Unit,
     onFamilyChanged: (String?, String) -> Unit
 ) {
+    val appContext = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val client = remember { ArianetRestClient() }
     var families by remember { mutableStateOf<List<FamilyInfo>>(emptyList()) }
@@ -382,7 +383,7 @@ private fun FamilyScreen(
                                 inviteCode = client.lastCreatedInviteCode
                                 onFamilyChanged(family.id, family.name)
                                 message = "خانواده ساخته شد. کد دعوت را برای اعضا بفرست."
-                                SyncScheduler.enqueueNow(androidx.compose.ui.platform.LocalContext.current)
+                                SyncScheduler.enqueueNow(appContext)
                             } catch (e: Exception) {
                                 error = e.message ?: "ساخت خانواده انجام نشد."
                             } finally { loading = false }
