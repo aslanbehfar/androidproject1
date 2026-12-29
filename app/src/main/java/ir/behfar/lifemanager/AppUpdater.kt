@@ -52,7 +52,7 @@ private object AppUpdater {
             }
             val tag = json.optString("tag_name").removePrefix("v")
             val parts = tag.split(".")
-            val code = Regex("""versionCode=(\\d+)""").find(json.optString("body"))?.groupValues?.getOrNull(1)?.toIntOrNull() ?: return@withContext null
+            val code = Regex("""versionCode=(\d+)""").find(json.optString("body"))?.groupValues?.getOrNull(1)?.toIntOrNull() ?: return@withContext null
             val name = parts.take(3).joinToString(".")
             if (apkUrl.isNullOrBlank()) null else AppRelease(code, name, apkUrl)
         } finally {
