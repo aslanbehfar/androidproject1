@@ -445,7 +445,7 @@ private fun FamilyScreen(
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = Red, fontSize = 12.sp) }
         message?.let { Text(it, color = Mint, fontSize = 12.sp) }
-        if (families.size > 1) {
+        if (families.isNotEmpty()) {
             Text("فضاهای خانوادگی شما", color = White, fontWeight = FontWeight.SemiBold)
             families.forEach { family ->
                 Row(
