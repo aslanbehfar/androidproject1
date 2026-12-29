@@ -45,13 +45,18 @@ class ArianetRestClient(
         upsert("lifestyle_records", lifestyleRecordJson(value), session)
 
     fun upsertDailyNote(value: DailyNoteEntity, session: ArianetSession) {
+        val spaceId = value.sharedSpaceId
+            ?: throw IllegalArgumentException("Personal notes must remain on this device.")
         val payload = JSONObject()
+            .put("id", value.id)
             .put("owner_id", value.userId)
+            .put("shared_space_id", spaceId)
             .put("date_key", value.dateKey)
             .put("content", value.content)
             .put("updated_at", iso(value.updatedAt))
+            .put("deleted_at", if (value.isDeleted) iso(value.updatedAt) else JSONObject.NULL)
         val request = Request.Builder()
-            .url("${ArianetConfig.BASE_URL}/rest/v1/daily_notes?on_conflict=owner_id,date_key")
+            .url("${ArianetConfig.BASE_URL}/rest/v1/daily_notes?on_conflict=id")
             .header("apikey", ArianetConfig.ANON_KEY)
             .header("Authorization", "Bearer ${session.accessToken}")
             .header("Content-Type", "application/json")
@@ -82,18 +87,31 @@ class ArianetRestClient(
             }
         }
 
-    fun pullDailyNotes(session: ArianetSession): List<DailyNoteEntity> =
-        getOwnerRows("daily_notes", session).let { rows ->
-            (0 until rows.length()).mapNotNull { i ->
-                val j = rows.optJSONObject(i) ?: return@mapNotNull null
-                DailyNoteEntity(
-                    userId = j.optString("owner_id"),
-                    dateKey = j.optString("date_key"),
-                    content = j.optString("content"),
-                    updatedAt = epoch(j.optString("updated_at"))
-                )
-            }
+    fun pullSharedDailyNotes(session: ArianetSession, spaceId: String?): List<DailyNoteEntity> {
+        if (spaceId.isNullOrBlank()) return emptyList()
+        val url = (ArianetConfig.BASE_URL + "/rest/v1/daily_notes").toHttpUrl().newBuilder()
+            .addQueryParameter("select", "*")
+            .addQueryParameter("shared_space_id", "eq.$spaceId")
+        val request = Request.Builder()
+            .url(url.build())
+            .header("apikey", ArianetConfig.ANON_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .get()
+            .build()
+        val rows = executeJson(request) as? JSONArray ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { i ->
+            val j = rows.optJSONObject(i) ?: return@mapNotNull null
+            DailyNoteEntity(
+                id = j.optString("id"),
+                userId = j.optString("owner_id"),
+                sharedSpaceId = nullableString(j, "shared_space_id"),
+                dateKey = j.optString("date_key"),
+                content = j.optString("content"),
+                updatedAt = epoch(j.optString("updated_at")),
+                isDeleted = !j.isNull("deleted_at")
+            )
         }
+    }
 
     fun upsertProfile(session: ArianetSession, displayName: String) {
         val payload = JSONObject()
