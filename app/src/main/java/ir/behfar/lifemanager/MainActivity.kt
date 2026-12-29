@@ -1052,7 +1052,7 @@ private fun ReportsScreen(userId: String, repository: LifeManagerRepository, fam
                 val month = currentMonth.minusMonths((5 - index).toLong())
                 val data = monthTransactions(month)
                 val monthIncome = data.filter { it.type == "income" }.sumOf { it.amountToman }
-                val monthExpense = data.filter { it.type != "income" }.sumOf { it.amountToman }
+                val monthExpense = data.filter { it.type == "expense" }.sumOf { it.amountToman }
                 Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(monthLabel(month), color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
