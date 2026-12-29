@@ -59,7 +59,13 @@ jobs:
           VERSION_CODE: ${{ inputs.version_code }}
         run: |
           TAG="v$RELEASE_VERSION"
-          gh release create "$TAG" app/build/outputs/apk/release/app-release.apk \
-            --target database-implementation \
-            --title "LifeManager $RELEASE_VERSION" \
-            --notes "versionCode=$VERSION_CODE"
+          cp app/build/outputs/apk/release/app-release.apk LifeManager-release.apk
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" LifeManager-release.apk --clobber
+            gh release edit "$TAG" --title "LifeManager $RELEASE_VERSION" --notes "versionCode=$VERSION_CODE"
+          else
+            gh release create "$TAG" LifeManager-release.apk \
+              --target database-implementation \
+              --title "LifeManager $RELEASE_VERSION" \
+              --notes "versionCode=$VERSION_CODE"
+          fi
