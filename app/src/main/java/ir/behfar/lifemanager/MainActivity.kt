@@ -7,6 +7,8 @@ import ir.behfar.lifemanager.data.remote.ArianetSession
 import ir.behfar.lifemanager.data.remote.SyncScheduler
 import ir.behfar.lifemanager.data.local.AccountEntity
 import ir.behfar.lifemanager.data.local.DailyNoteEntity
+import ir.behfar.lifemanager.data.local.FinanceRecordEntity
+import ir.behfar.lifemanager.data.local.TransactionEntity
 import ir.behfar.lifemanager.data.local.TaskEntity
 import ir.behfar.lifemanager.data.local.LifeManagerDatabase
 import ir.behfar.lifemanager.data.local.LifeManagerRepository
@@ -216,7 +218,7 @@ fun LifeManagerApp(
                                 onBack = { showAccounts = false }
                             )
                         } else {
-                            FinanceScreen(onOpenAccounts = { showAccounts = true })
+                            FinanceScreen(userId = session!!.userId, repository = repository, onOpenAccounts = { showAccounts = true })
                         }
 
                         2 -> TaskHubScreen(
@@ -767,15 +769,22 @@ private fun String.toPersianDigits(): String {
 }
 
 @Composable
-private fun FinanceScreen(onOpenAccounts: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Bg).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("امور مالی", color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        FinanceMenuItem("حساب‌های بانکی و نقدی", "مدیریت حساب‌ها و موجودی", onOpenAccounts)
-        FinanceMenuItem("ثبت تراکنش", "به‌زودی فعال می‌شود", {})
-        FinanceMenuItem("بودجه ماهانه", "به‌زودی فعال می‌شود", {})
-        FinanceMenuItem("بدهی و طلب", "به‌زودی فعال می‌شود", {})
-        FinanceMenuItem("اقساط و وام", "به‌زودی فعال می‌شود", {})
-        FinanceMenuItem("پس‌انداز", "به‌زودی فعال می‌شود", {})
+private fun FinanceScreen(userId: String, repository: LifeManagerRepository, onOpenAccounts: () -> Unit) {
+    var active by remember { mutableStateOf<String?>(null) }
+    if (active == null) {
+        Column(Modifier.fillMaxSize().background(Bg).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("امور مالی", color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            FinanceMenuItem("حساب‌های بانکی و نقدی", "مدیریت حساب‌ها و موجودی", onOpenAccounts)
+            FinanceMenuItem("ثبت تراکنش", "ثبت درآمد و هزینه و مشاهده سوابق", { active = "transactions" })
+            FinanceMenuItem("بودجه ماهانه", "تعریف و پیگیری سقف هزینه‌ها", { active = "budgets" })
+            FinanceMenuItem("بدهی و طلب", "مدیریت مبالغ پرداختنی و دریافتنی", { active = "debts" })
+            FinanceMenuItem("اقساط و وام", "ثبت اقساط و مانده پرداخت", { active = "installments" })
+            FinanceMenuItem("پس‌انداز", "ثبت هدف‌ها و مبالغ پس‌انداز", { active = "savings" })
+        }
+    } else if (active == "transactions") {
+        TransactionsScreen(userId, repository) { active = null }
+    } else {
+        FinanceRecordsScreen(userId, repository, active!!) { active = null }
     }
 }
 
@@ -788,6 +797,186 @@ private fun FinanceMenuItem(title: String, subtitle: String, onClick: () -> Unit
         }
         Icon(Icons.Rounded.ChevronLeft, null, tint = Mint)
     }
+}
+
+@Composable
+private fun TransactionsScreen(userId: String, repository: LifeManagerRepository, onBack: () -> Unit) {
+    val accounts by repository.observeAccounts(userId).collectAsState(initial = emptyList())
+    val transactions by repository.observeTransactions(userId).collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf<TransactionEntity?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<TransactionEntity?>(null) }
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("expense") }
+    var accountId by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun openEditor(item: TransactionEntity?) {
+        editing = item
+        title = item?.title.orEmpty()
+        amount = item?.amountToman?.toString().orEmpty()
+        note = item?.note.orEmpty()
+        type = item?.type ?: "expense"
+        accountId = item?.accountId ?: accounts.firstOrNull()?.id.orEmpty()
+        error = null
+        showEditor = true
+    }
+
+    Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
+            Text("ثبت تراکنش", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { openEditor(null) }, enabled = accounts.isNotEmpty()) { Icon(Icons.Rounded.AddCircle, "تراکنش جدید", tint = Mint) }
+        }
+        if (accounts.isEmpty()) {
+            Text("برای ثبت تراکنش ابتدا یک حساب نقدی یا بانکی بساز.", color = Muted)
+            Button(onClick = onBack) { Text("بازگشت به امور مالی") }
+        } else if (transactions.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("هنوز تراکنشی ثبت نشده است.", color = Muted) }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                items(transactions.size) { index ->
+                    val item = transactions[index]
+                    val accountName = accounts.firstOrNull { it.id == item.accountId }?.name ?: "حساب حذف‌شده"
+                    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(13.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (item.type == "income") Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown, null, tint = if (item.type == "income") Mint else Red)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
+                            Text(accountName, color = Muted, fontSize = 11.sp)
+                            if (item.note.isNotBlank()) Text(item.note, color = Muted, fontSize = 11.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${item.amountToman} تومان", color = if (item.type == "income") Mint else Red, fontWeight = FontWeight.Bold)
+                            Row {
+                                IconButton(onClick = { openEditor(item) }) { Icon(Icons.Rounded.Edit, "ویرایش", tint = Blue) }
+                                IconButton(onClick = { deleting = item }) { Icon(Icons.Rounded.DeleteOutline, "حذف", tint = Red) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showEditor) AlertDialog(
+        onDismissRequest = { showEditor = false },
+        title = { Text(if (editing == null) "تراکنش جدید" else "ویرایش تراکنش", color = White) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = type == "expense", onClick = { type = "expense" }, label = { Text("هزینه") })
+                    FilterChip(selected = type == "income", onClick = { type = "income" }, label = { Text("درآمد") })
+                }
+                Text("حساب", color = Muted)
+                accounts.forEach { acc -> FilterChip(selected = accountId == acc.id, onClick = { accountId = acc.id }, label = { Text(acc.name) }) }
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, singleLine = true)
+                OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit) }, label = { Text("مبلغ به تومان") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("توضیحات") })
+                error?.let { Text(it, color = Red, fontSize = 12.sp) }
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            val value = amount.toLongOrNull()
+            if (title.isBlank()) error = "عنوان تراکنش را وارد کن."
+            else if (value == null || value <= 0) error = "مبلغ باید بیشتر از صفر باشد."
+            else if (accountId.isBlank()) error = "یک حساب انتخاب کن."
+            else scope.launch {
+                val old = editing
+                repository.saveTransaction(TransactionEntity(
+                    id = old?.id ?: java.util.UUID.randomUUID().toString(),
+                    userId = userId, accountId = accountId, type = type, amountToman = value,
+                    title = title.trim(), note = note.trim(), occurredAt = old?.occurredAt ?: System.currentTimeMillis()
+                ))
+                showEditor = false
+            }
+        }) { Text("ذخیره") } },
+        dismissButton = { TextButton(onClick = { showEditor = false }) { Text("انصراف") } },
+        containerColor = Panel
+    )
+    deleting?.let { item -> AlertDialog(
+        onDismissRequest = { deleting = null }, title = { Text("حذف تراکنش", color = White) },
+        text = { Text("«${item.title}» حذف شود؟", color = White) },
+        confirmButton = { TextButton(onClick = { scope.launch { repository.deleteTransaction(item) }; deleting = null }) { Text("حذف", color = Red) } },
+        dismissButton = { TextButton(onClick = { deleting = null }) { Text("انصراف") } }, containerColor = Panel
+    ) }
+}
+
+@Composable
+private fun FinanceRecordsScreen(userId: String, repository: LifeManagerRepository, recordType: String, onBack: () -> Unit) {
+    val records by repository.observeFinanceRecords(userId, recordType).collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var showEditor by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<FinanceRecordEntity?>(null) }
+    var deleting by remember { mutableStateOf<FinanceRecordEntity?>(null) }
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var details by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val heading = when(recordType) { "budgets" -> "بودجه ماهانه"; "debts" -> "بدهی و طلب"; "installments" -> "اقساط و وام"; else -> "پس‌انداز" }
+    val amountLabel = when(recordType) { "budgets" -> "سقف بودجه (تومان)"; "debts" -> "مبلغ بدهی یا طلب (تومان)"; "installments" -> "مبلغ قسط یا وام (تومان)"; else -> "مبلغ پس‌انداز (تومان)" }
+    fun open(item: FinanceRecordEntity?) {
+        editing = item; title = item?.title.orEmpty(); amount = item?.amountToman?.toString().orEmpty()
+        details = item?.details.orEmpty(); error = null; showEditor = true
+    }
+    Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
+            Text(heading, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { open(null) }) { Icon(Icons.Rounded.AddCircle, "افزودن", tint = Mint) }
+        }
+        if (records.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("هنوز موردی ثبت نشده است. برای شروع + را بزن.", color = Muted, textAlign = TextAlign.Center) }
+        } else {
+            Text("جمع ثبت‌شده: ${records.sumOf { it.amountToman }} تومان", color = Mint, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                items(records.size) { index ->
+                    val item = records[index]
+                    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(13.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
+                            Text("${item.amountToman} تومان", color = Mint)
+                            if (item.details.isNotBlank()) Text(item.details, color = Muted, fontSize = 11.sp)
+                        }
+                        IconButton(onClick = { open(item) }) { Icon(Icons.Rounded.Edit, "ویرایش", tint = Blue) }
+                        IconButton(onClick = { deleting = item }) { Icon(Icons.Rounded.DeleteOutline, "حذف", tint = Red) }
+                    }
+                }
+            }
+        }
+    }
+    if (showEditor) AlertDialog(
+        onDismissRequest = { showEditor = false }, title = { Text(if (editing == null) "افزودن مورد" else "ویرایش مورد", color = White) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, singleLine = true)
+            OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit) }, label = { Text(amountLabel) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+            OutlinedTextField(value = details, onValueChange = { details = it }, label = { Text("توضیحات") })
+            error?.let { Text(it, color = Red, fontSize = 12.sp) }
+        } },
+        confirmButton = { TextButton(onClick = {
+            val value = amount.toLongOrNull()
+            if (title.isBlank()) error = "عنوان را وارد کن."
+            else if (value == null || value <= 0) error = "مبلغ معتبر وارد کن."
+            else scope.launch {
+                repository.saveFinanceRecord(FinanceRecordEntity(
+                    id = editing?.id ?: java.util.UUID.randomUUID().toString(), userId = userId,
+                    recordType = recordType, title = title.trim(), amountToman = value, details = details.trim()
+                ))
+                showEditor = false
+            }
+        }) { Text("ذخیره") } },
+        dismissButton = { TextButton(onClick = { showEditor = false }) { Text("انصراف") } }, containerColor = Panel
+    )
+    deleting?.let { item -> AlertDialog(
+        onDismissRequest = { deleting = null }, title = { Text("حذف مورد", color = White) },
+        text = { Text("«${item.title}» حذف شود؟", color = White) },
+        confirmButton = { TextButton(onClick = { scope.launch { repository.deleteFinanceRecord(item) }; deleting = null }) { Text("حذف", color = Red) } },
+        dismissButton = { TextButton(onClick = { deleting = null }) { Text("انصراف") } }, containerColor = Panel
+    ) }
 }
 
 @Composable
