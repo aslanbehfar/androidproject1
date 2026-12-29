@@ -86,8 +86,17 @@ class MainActivity : ComponentActivity() {
                 authenticate = { email, password, isSignUp, displayName ->
                     withContext(Dispatchers.IO) {
                         val client = ArianetAuthClient()
-                        if (isSignUp) client.signUp(email, password, displayName)
+                        val authenticated = if (isSignUp) client.signUp(email, password, displayName)
                         else client.signInWithPassword(email, password)
+                        if (authenticated != null) {
+                            runCatching {
+                                ArianetRestClient().upsertProfile(
+                                    authenticated,
+                                    if (isSignUp) displayName else authenticated.email?.substringBefore("@").orEmpty()
+                                )
+                            }
+                        }
+                        authenticated
                     }
                 },
                 refreshSavedSession = { refreshToken ->
