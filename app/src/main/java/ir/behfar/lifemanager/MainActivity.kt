@@ -666,7 +666,7 @@ private fun Dashboard(
 ) {
     val accounts by repository.observeAccounts(userId, familySpaceId).collectAsState(initial = emptyList())
     val transactions by repository.observeTransactions(userId, familySpaceId).collectAsState(initial = emptyList())
-    var showAssetDetails by remember { mutableStateOf(false) }
+        var showAssetDetails by remember { mutableStateOf(false) }
     val today = LocalDate.now(ZoneId.of("Asia/Tehran"))
     val jalali = remember(today) { gregorianToJalali(today) }
     val currentMonthKey = "${jalali.year}-${jalali.month.toString().padStart(2, '0')}"
@@ -1646,7 +1646,87 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
             Text(heading, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        if (showEditor) AlertDialog(
+            if (isInstallments) {
+                Button(
+                    onClick = { open(null) },
+                    modifier = Modifier.height(42.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg)
+                ) {
+                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("افزودن قسط", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                IconButton(onClick = { open(null) }) { Icon(Icons.Rounded.AddCircle, "افزودن", tint = Mint) }
+            }
+        }
+        if (records.isNotEmpty()) {
+            Text(
+                if (isInstallments) "مجموع اقساط ثبت‌شده: ${records.sumOf { it.amountToman }} تومان"
+                else "جمع ثبت‌شده: ${records.sumOf { it.amountToman }} تومان",
+                color = Mint, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp)
+            )
+        }
+        if (records.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    if (isInstallments) "هنوز قسطی ثبت نکرده‌ای. از دکمه افزودن در پایین صفحه استفاده کن."
+                    else "هنوز موردی ثبت نشده است.",
+                    color = Muted, textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
+                items(records.size) { index ->
+                    val item = records[index]
+                    val dueDate = item.dueAt?.let {
+                        Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Tehran")).toLocalDate()
+                    }
+                    val daysLeft = dueDate?.let { java.time.temporal.ChronoUnit.DAYS.between(today, it) }
+                    Row(
+                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(13.dp)).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
+                            Text("${item.amountToman} تومان", color = Mint)
+                            if (isInstallments) {
+                                Text(
+                                    dueDate?.let { "سررسید: ${jalaliLabel(it)}" } ?: "تاریخ سررسید ثبت نشده",
+                                    color = Blue, fontSize = 11.sp
+                                )
+                                Text(
+                                    when {
+                                        daysLeft == null -> "برای محاسبه زمان باقی‌مانده، تاریخ سررسید را وارد کن"
+                                        daysLeft > 0 -> "${daysLeft.toString().toPersianDigits()} روز مانده"
+                                        daysLeft == 0L -> "امروز موعد پرداخت است"
+                                        else -> "${kotlin.math.abs(daysLeft).toString().toPersianDigits()} روز از سررسید گذشته"
+                                    },
+                                    color = when {
+                                        daysLeft == null -> Muted
+                                        daysLeft < 0 -> Red
+                                        daysLeft == 0L -> Blue
+                                        else -> Mint
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            if (item.details.isNotBlank()) Text(item.details, color = Muted, fontSize = 11.sp)
+                        }
+                        IconButton(onClick = { open(item) }) { Icon(Icons.Rounded.Edit, "ویرایش", tint = Blue) }
+                        IconButton(onClick = { deleting = item }) { Icon(Icons.Rounded.DeleteOutline, "حذف", tint = Red) }
+                    }
+                }
+            }
+        }
+    }
+    if (showEditor) AlertDialog(
         onDismissRequest = { showEditor = false },
         title = { Text(if (editing == null) "افزودن مورد" else "ویرایش مورد", color = White) },
         text = {
