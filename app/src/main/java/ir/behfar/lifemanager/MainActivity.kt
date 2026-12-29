@@ -276,19 +276,21 @@ fun LifeManagerApp(
                             familySpaceId = familySpaceId
                         )
 
-                        3 -> SectionScreen(
-                            "گزارش عملکرد",
-                            listOf(
-                                "گزارش مالی ماه جاری",
-                                "درآمد و هزینه شش ماه اخیر",
-                                "تحلیل بودجه"
-                            )
-                        )
+                        3 -> ReportsScreen(userId = session!!.userId, repository = repository, familySpaceId = familySpaceId)
 
                         else -> when (activeModule) {
                             "vehicle" -> LifestyleScreen(session!!.userId, repository, "vehicle", onBack = { selected = 0 })
                             "health" -> LifestyleScreen(session!!.userId, repository, "health", onBack = { selected = 0 })
-                            else -> SectionScreen("امکانات LifeManager", listOf("عادت‌ها", "مناسبت‌ها و قرارها", "اهداف", "یادآوری‌ها", "دستیار سریع", "تنظیمات حساب"))
+                            "installments" -> FinanceRecordsScreen(session!!.userId, repository, "installments", familySpaceId) { selected = 0 }
+                            else -> Dashboard(
+                                modifier = Modifier,
+                                onNavigate = { selected = it },
+                                userId = session!!.userId,
+                                repository = repository,
+                                familySpaceId = familySpaceId,
+                                onOpenFamily = { showFamily = true },
+                                onOpenModule = { module -> activeModule = module; selected = 4 }
+                            )
                         }
                     }
                 }
@@ -664,9 +666,6 @@ private fun Dashboard(
 ) {
     val accounts by repository.observeAccounts(userId, familySpaceId).collectAsState(initial = emptyList())
     val transactions by repository.observeTransactions(userId, familySpaceId).collectAsState(initial = emptyList())
-    val installmentRecords by repository.observeFinanceRecords(userId, "installments", familySpaceId).collectAsState(initial = emptyList())
-    val scope = rememberCoroutineScope()
-    var showInstallmentsDialog by remember { mutableStateOf(false) }
     var showAssetDetails by remember { mutableStateOf(false) }
     val today = LocalDate.now(ZoneId.of("Asia/Tehran"))
     val jalali = remember(today) { gregorianToJalali(today) }
@@ -717,7 +716,7 @@ private fun Dashboard(
                         Column(
                             Modifier.weight(1f).height(66.dp).background(Panel, RoundedCornerShape(13.dp))
                                 .clickable {
-                                    if (item.first == "اقساط") showInstallmentsDialog = true
+                                    if (item.first == "اقساط") onOpenModule("installments")
                                     else if (item.first == "خودرو") onOpenModule("vehicle")
                                     else if (item.first == "سلامت") onOpenModule("health")
                                     else onNavigate(item.third)
@@ -750,57 +749,6 @@ private fun Dashboard(
             Text("مشاهده", color = Muted, fontSize = 10.sp)
             Icon(Icons.Rounded.ChevronLeft, null, tint = Muted, modifier = Modifier.size(17.dp))
         }
-    }
-
-    if (showInstallmentsDialog) {
-        AlertDialog(
-            onDismissRequest = { showInstallmentsDialog = false },
-            title = { Text("اقساط این ماه", color = White, fontWeight = FontWeight.Bold) },
-            text = {
-                if (installmentRecords.isEmpty()) {
-                    Text("هنوز قسطی ثبت نکرده‌ای. از بخش مالی، گزینه اقساط و وام را انتخاب و اقساطت را ثبت کن.", color = Muted)
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("با شروع ماه شمسی جدید، تیک‌های ماه قبل خودکار برداشته می‌شوند.", color = Muted, fontSize = 11.sp)
-                        LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(installmentRecords.size) { index ->
-                                val item = installmentRecords[index]
-                                val paid = item.paidMonthKey == currentMonthKey
-                                Row(
-                                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            scope.launch {
-                                                repository.saveFinanceRecord(item.copy(paidMonthKey = if (paid) null else currentMonthKey))
-                                            }
-                                        }.padding(horizontal = 8.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = paid,
-                                        onCheckedChange = { checked ->
-                                            scope.launch {
-                                                repository.saveFinanceRecord(item.copy(paidMonthKey = if (checked) currentMonthKey else null))
-                                            }
-                                        },
-                                        colors = CheckboxDefaults.colors(checkedColor = Mint)
-                                    )
-                                    Column(Modifier.weight(1f)) {
-                                        Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
-                                        Text("${item.amountToman} تومان", color = Mint, fontSize = 12.sp)
-                                        if (item.details.isNotBlank()) Text(item.details, color = Muted, fontSize = 10.sp)
-                                    }
-                                    Text(if (paid) "پرداخت شد" else "پرداخت نشده", color = if (paid) Mint else Muted, fontSize = 10.sp)
-                                }
-                            }
-                        }
-                        val paidCount = installmentRecords.count { it.paidMonthKey == currentMonthKey }
-                        Text("${paidCount} از ${installmentRecords.size} قسط پرداخت شده", color = Mint, fontSize = 12.sp)
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showInstallmentsDialog = false }) { Text("بستن") } },
-            containerColor = Panel
-        )
     }
 
     if (showAssetDetails) {
@@ -1064,6 +1012,60 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
         confirmButton = { TextButton(onClick = { scope.launch { repository.deleteLifestyleRecord(item) }; deleting = null }) { Text("حذف", color = Red) } },
         dismissButton = { TextButton(onClick = { deleting = null }) { Text("انصراف") } }, containerColor = Panel
     ) }
+}
+
+@Composable
+private fun ReportsScreen(userId: String, repository: LifeManagerRepository, familySpaceId: String?) {
+    val transactions by repository.observeTransactions(userId, familySpaceId).collectAsState(initial = emptyList())
+    val zone = ZoneId.of("Asia/Tehran")
+    val currentMonth = java.time.YearMonth.now(zone)
+    val monthNames = listOf("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")
+    fun monthTransactions(month: java.time.YearMonth) = transactions.filter { tx ->
+        java.time.YearMonth.from(Instant.ofEpochMilli(tx.occurredAt).atZone(zone).toLocalDate()) == month
+    }
+    fun monthLabel(month: java.time.YearMonth): String {
+        val jalali = gregorianToJalali(month.atDay(1))
+        return "${monthNames[jalali.month - 1]} ${jalali.year.toString().toPersianDigits()}"
+    }
+    val current = monthTransactions(currentMonth)
+    val income = current.filter { it.type == "income" }.sumOf { it.amountToman }
+    val expense = current.filter { it.type != "income" }.sumOf { it.amountToman }
+    Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Text("گزارش عملکرد", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text(monthLabel(currentMonth), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp, bottom = 12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).background(Panel, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                Text("درآمد این ماه", color = Muted, fontSize = 11.sp)
+                Text("${income} تومان", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+            Column(Modifier.weight(1f).background(Panel, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                Text("هزینه این ماه", color = Muted, fontSize = 11.sp)
+                Text("${expense} تومان", color = Red, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 9.dp).background(Panel2, RoundedCornerShape(14.dp)).padding(13.dp)) {
+            Text("مانده خالص ماه", color = Muted, fontSize = 12.sp)
+            Text("${income - expense} تومان", color = if (income >= expense) Mint else Red, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("${current.size.toString().toPersianDigits()} تراکنش ثبت‌شده", color = Muted, fontSize = 10.sp)
+        }
+        Text("شش ماه اخیر", color = White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+            items(6) { index ->
+                val month = currentMonth.minusMonths((5 - index).toLong())
+                val data = monthTransactions(month)
+                val monthIncome = data.filter { it.type == "income" }.sumOf { it.amountToman }
+                val monthExpense = data.filter { it.type != "income" }.sumOf { it.amountToman }
+                Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(monthLabel(month), color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("درآمد: ${monthIncome} تومان", color = Mint, fontSize = 11.sp)
+                        Text("هزینه: ${monthExpense} تومان", color = Red, fontSize = 11.sp)
+                    }
+                    Text("خالص: ${monthIncome - monthExpense} تومان", color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1642,108 +1644,9 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
     }
     Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (!isInstallments) {
-                IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
-            }
-            Text(heading, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            if (!isInstallments) {
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { open(null) }) { Icon(Icons.Rounded.AddCircle, "افزودن", tint = Mint) }
-            }
-        }
-        if (records.isNotEmpty()) {
-            Text(
-                if (isInstallments) "مجموع اقساط ثبت‌شده: ${records.sumOf { it.amountToman }} تومان"
-                else "جمع ثبت‌شده: ${records.sumOf { it.amountToman }} تومان",
-                color = Mint, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp)
-            )
-        }
-        if (records.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(
-                    if (isInstallments) "هنوز قسطی ثبت نکرده‌ای. از دکمه افزودن در پایین صفحه استفاده کن."
-                    else "هنوز موردی ثبت نشده است.",
-                    color = Muted, textAlign = TextAlign.Center
-                )
-            }
-        } else {
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 12.dp)
-            ) {
-                items(records.size) { index ->
-                    val item = records[index]
-                    val dueDate = item.dueAt?.let {
-                        Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Tehran")).toLocalDate()
-                    }
-                    val daysLeft = dueDate?.let { java.time.temporal.ChronoUnit.DAYS.between(today, it) }
-                    Row(
-                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(13.dp)).padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
-                            Text("${item.amountToman} تومان", color = Mint)
-                            if (isInstallments) {
-                                Text(
-                                    dueDate?.let { "سررسید: ${jalaliLabel(it)}" } ?: "تاریخ سررسید ثبت نشده",
-                                    color = Blue, fontSize = 11.sp
-                                )
-                                Text(
-                                    when {
-                                        daysLeft == null -> "برای محاسبه زمان باقی‌مانده، تاریخ سررسید را وارد کن"
-                                        daysLeft > 0 -> "${daysLeft.toString().toPersianDigits()} روز مانده"
-                                        daysLeft == 0L -> "امروز موعد پرداخت است"
-                                        else -> "${kotlin.math.abs(daysLeft).toString().toPersianDigits()} روز از سررسید گذشته"
-                                    },
-                                    color = when {
-                                        daysLeft == null -> Muted
-                                        daysLeft < 0 -> Red
-                                        daysLeft == 0L -> Blue
-                                        else -> Mint
-                                    },
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            if (item.details.isNotBlank()) Text(item.details, color = Muted, fontSize = 11.sp)
-                        }
-                        IconButton(onClick = { open(item) }) { Icon(Icons.Rounded.Edit, "ویرایش", tint = Blue) }
-                        IconButton(onClick = { deleting = item }) { Icon(Icons.Rounded.DeleteOutline, "حذف", tint = Red) }
-                    }
-                }
-            }
-        }
-        if (isInstallments) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    onClick = onBack,
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    shape = RoundedCornerShape(13.dp)
-                ) {
-                    Icon(Icons.Rounded.ArrowBack, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("بازگشت")
-                }
-                Button(
-                    onClick = { open(null) },
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    shape = RoundedCornerShape(13.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg)
-                ) {
-                    Icon(Icons.Rounded.Add, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("افزودن قسط", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-    if (showEditor) AlertDialog(
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
+            Text(heading, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        if (showEditor) AlertDialog(
         onDismissRequest = { showEditor = false },
         title = { Text(if (editing == null) "افزودن مورد" else "ویرایش مورد", color = White) },
         text = {
