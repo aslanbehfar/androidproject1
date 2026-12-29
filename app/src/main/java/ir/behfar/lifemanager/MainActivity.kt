@@ -1796,7 +1796,7 @@ private fun AccountsScreen(userId: String, repository: LifeManagerRepository, fa
         // Ignore orphaned transactions whose account was deleted or is no longer visible.
         val visibleAccountIds = accounts.map { it.id }.toSet()
         val validTransactions = transactions.filter { it.accountId in visibleAccountIds }
-        val total = accounts.sumOf { it.openingBalanceToman } + validTransactions.sumOf { if (it.type == "income") it.amountToman else -it.amountToman }
+        val total = accounts.sumOf { it.openingBalanceToman } + validTransactions.sumOf { when (it.type) { "income", "transfer_in" -> it.amountToman; "expense", "transfer_out" -> -it.amountToman; else -> 0L } }
         Column(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(18.dp)).padding(18.dp)) {
             Text("دارایی کل با احتساب درآمد و هزینه", color = Muted, fontSize = 13.sp)
             Text("$total تومان", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -1812,7 +1812,7 @@ private fun AccountsScreen(userId: String, repository: LifeManagerRepository, fa
                 items(accounts.size) { index ->
                     val account = accounts[index]
                     val accountTransactions = transactions.filter { it.accountId == account.id }
-                    val currentBalance = account.openingBalanceToman + accountTransactions.sumOf { if (it.type == "income") it.amountToman else -it.amountToman }
+                    val currentBalance = account.openingBalanceToman + accountTransactions.sumOf { when (it.type) { "income", "transfer_in" -> it.amountToman; "expense", "transfer_out" -> -it.amountToman; else -> 0L } }
                     Row(
                         Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp))
                             .clickable { detailsAccount = account }.padding(16.dp),
