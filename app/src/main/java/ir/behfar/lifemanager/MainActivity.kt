@@ -71,6 +71,11 @@ private val Blue = Color(0xFF8A9BFF)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
+        }
         SyncScheduler.schedulePeriodic(this)
         SyncScheduler.enqueueNow(this)
         setContent {
@@ -890,6 +895,7 @@ private fun SmallStat(
 
 @Composable
 private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, module: String, onBack: () -> Unit) {
+    val appContext = LocalContext.current.applicationContext
     val records by repository.observeLifestyleRecords(userId, module).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val isVehicle = module == "vehicle"
@@ -1019,12 +1025,20 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
             else if (eventAt == null) error = "تاریخ ثبت شمسی معتبر وارد کن."
             else if (reminder.isNotBlank() && reminderAt == null) error = "تاریخ یادآوری شمسی معتبر وارد کن."
             else scope.launch {
+                val savedId = editing?.id ?: java.util.UUID.randomUUID().toString()
                 repository.saveLifestyleRecord(LifestyleRecordEntity(
-                    id = editing?.id ?: java.util.UUID.randomUUID().toString(), userId = userId,
+                    id = savedId, userId = userId,
                     module = module, recordType = selectedType, title = title.trim(), value = parsed,
                     unit = unit.trim(), details = details.trim(), eventAt = eventAt,
                     reminderAt = reminderAt
                 ))
+                if (reminderAt != null) {
+                    ir.behfar.lifemanager.data.local.LocalReminderScheduler.schedule(
+                        appContext, savedId, title.trim(), details.trim(), reminderAt
+                    )
+                } else {
+                    ir.behfar.lifemanager.data.local.LocalReminderScheduler.cancel(appContext, savedId)
+                }
                 showEditor = false
             }
         }) { Text("ذخیره") } },
@@ -1034,7 +1048,11 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
     deleting?.let { item -> AlertDialog(
         onDismissRequest = { deleting = null }, title = { Text("حذف رکورد", color = White) },
         text = { Text("«${item.title}» حذف شود؟", color = White) },
-        confirmButton = { TextButton(onClick = { scope.launch { repository.deleteLifestyleRecord(item) }; deleting = null }) { Text("حذف", color = Red) } },
+        confirmButton = { TextButton(onClick = {
+            ir.behfar.lifemanager.data.local.LocalReminderScheduler.cancel(appContext, item.id)
+            scope.launch { repository.deleteLifestyleRecord(item) }
+            deleting = null
+        }) { Text("حذف", color = Red) } },
         dismissButton = { TextButton(onClick = { deleting = null }) { Text("انصراف") } }, containerColor = Panel
     ) }
 }
