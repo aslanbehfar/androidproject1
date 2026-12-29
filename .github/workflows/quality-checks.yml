@@ -1,0 +1,45 @@
+name: LifeManager Quality Checks
+
+on:
+  push:
+    branches:
+      - database-implementation
+  pull_request:
+    branches:
+      - database-implementation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest
+
+      - name: Run Android lint
+        run: gradle lintDebug
+
+      - name: Verify debug APK build
+        run: gradle assembleDebug
