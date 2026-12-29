@@ -45,6 +45,10 @@ class SyncWorker(
                                 val item = dao.getTaskById(operation.entityId)
                                 if (item != null) remote.upsertTask(item, current)
                             }
+                            "finance_record" -> {
+                                val item = dao.getFinanceRecordById(operation.entityId)
+                                if (item != null) remote.upsertFinanceRecord(item, current)
+                            }
                             else -> throw IllegalArgumentException("Unknown sync entity: ${operation.entityType}")
                         }
                     }
@@ -76,9 +80,11 @@ class SyncWorker(
                 val accounts = remote.pullAccounts(current, spaceId)
                 val transactions = remote.pullTransactions(current, spaceId)
                 val tasks = remote.pullTasks(current, spaceId)
+                val financeRecords = remote.pullFinanceRecords(current, spaceId)
                 dao.upsertAccounts(accounts)
                 dao.upsertTransactions(transactions)
                 dao.upsertTasks(tasks)
+                dao.upsertFinanceRecords(financeRecords)
             }
 
             try {
