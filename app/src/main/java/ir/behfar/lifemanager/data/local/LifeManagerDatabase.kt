@@ -32,7 +32,8 @@ data class AccountEntity(
     val currency: String = "TOMAN",
     val note: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    val sharedSpaceId: String? = null
 )
 
 @Entity(
@@ -50,7 +51,8 @@ data class TransactionEntity(
     val note: String = "",
     val occurredAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    val sharedSpaceId: String? = null
 )
 
 @Entity(
@@ -68,7 +70,8 @@ data class TaskEntity(
     val assignedTo: String? = null,
     val dueAt: Long? = null,
     val updatedAt: Long = System.currentTimeMillis(),
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    val sharedSpaceId: String? = null
 )
 
 @Entity(
@@ -190,14 +193,23 @@ interface LifeManagerDao {
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
     suspend fun getTaskById(id: String): TaskEntity?
 
-    @Query("SELECT * FROM accounts WHERE userId = :userId AND isDeleted = 0 ORDER BY name")
-    fun observeAccounts(userId: String): Flow<List<AccountEntity>>
+    @Query("SELECT * FROM accounts WHERE isDeleted = 0 AND (userId = :userId OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY name")
+    fun observeAccounts(userId: String, spaceId: String?): Flow<List<AccountEntity>>
 
-    @Query("SELECT * FROM transactions WHERE userId = :userId AND isDeleted = 0 ORDER BY occurredAt DESC")
-    fun observeTransactions(userId: String): Flow<List<TransactionEntity>>
+    @Query("SELECT * FROM transactions WHERE isDeleted = 0 AND (userId = :userId OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY occurredAt DESC")
+    fun observeTransactions(userId: String, spaceId: String?): Flow<List<TransactionEntity>>
 
-    @Query("SELECT * FROM tasks WHERE userId = :userId AND isDeleted = 0 ORDER BY dueAt")
-    fun observeTasks(userId: String): Flow<List<TaskEntity>>
+    @Query("SELECT * FROM tasks WHERE isDeleted = 0 AND (userId = :userId OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY dueAt")
+    fun observeTasks(userId: String, spaceId: String?): Flow<List<TaskEntity>>
+
+    @Upsert
+    suspend fun upsertAccounts(items: List<AccountEntity>)
+
+    @Upsert
+    suspend fun upsertTransactions(items: List<TransactionEntity>)
+
+    @Upsert
+    suspend fun upsertTasks(items: List<TaskEntity>)
 
     @Query("UPDATE tasks SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
     suspend fun markTaskDeleted(id: String, updatedAt: Long)
@@ -226,7 +238,7 @@ interface LifeManagerDao {
         FinanceRecordEntity::class,
         LifestyleRecordEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class LifeManagerDatabase : RoomDatabase() {
@@ -266,6 +278,14 @@ abstract class LifeManagerDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accounts ADD COLUMN sharedSpaceId TEXT")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN sharedSpaceId TEXT")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN sharedSpaceId TEXT")
+            }
+        }
+
         @Volatile
         private var INSTANCE: LifeManagerDatabase? = null
 
@@ -275,7 +295,7 @@ abstract class LifeManagerDatabase : RoomDatabase() {
                     context.applicationContext,
                     LifeManagerDatabase::class.java,
                     "lifemanager.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { INSTANCE = it }
             }
     }
 }
@@ -361,7 +381,7 @@ class LifeManagerRepository(
     fun observeDailyNote(userId: String, dateKey: String) = dao.observeDailyNote(userId, dateKey)
     fun observeDailyNotes(userId: String) = dao.observeDailyNotes(userId)
 
-    fun observeAccounts(userId: String) = dao.observeAccounts(userId)
-    fun observeTransactions(userId: String) = dao.observeTransactions(userId)
-    fun observeTasks(userId: String) = dao.observeTasks(userId)
+    fun observeAccounts(userId: String, spaceId: String? = null) = dao.observeAccounts(userId, spaceId)
+    fun observeTransactions(userId: String, spaceId: String? = null) = dao.observeTransactions(userId, spaceId)
+    fun observeTasks(userId: String, spaceId: String? = null) = dao.observeTasks(userId, spaceId)
 }
