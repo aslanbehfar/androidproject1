@@ -1197,7 +1197,7 @@ private fun TaskCalendarScreen(userId: String, category: String, repository: Lif
         if(title.isNotBlank()) scope.launch {
             val due=selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
             val old=editing
-            repository.saveTask(if(old==null) TaskEntity(userId=userId,title=title.trim(),description=description.trim(),category=category,dueAt=due) else old.copy(title=title.trim(),description=description.trim(),dueAt=due))
+            repository.saveTask(if(old==null) TaskEntity(userId=userId,title=title.trim(),description=description.trim(),category=category,dueAt=due,sharedSpaceId=if(category=="shared") familySpaceId else null) else old.copy(title=title.trim(),description=description.trim(),dueAt=due,sharedSpaceId=if(category=="shared") familySpaceId else null))
             showEditor=false
         }
     }) { Text("ذخیره") }},dismissButton={TextButton(onClick={showEditor=false}){Text("انصراف")}},containerColor=Panel)
@@ -1381,7 +1381,8 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
                 repository.saveTransaction(TransactionEntity(
                     id = old?.id ?: java.util.UUID.randomUUID().toString(),
                     userId = userId, accountId = accountId, type = type, amountToman = value,
-                    title = title.trim(), note = note.trim(), occurredAt = old?.occurredAt ?: System.currentTimeMillis()
+                    title = title.trim(), note = note.trim(), occurredAt = old?.occurredAt ?: System.currentTimeMillis(),
+                    sharedSpaceId = accounts.firstOrNull { it.id == accountId }?.sharedSpaceId
                 ))
                 showEditor = false
             }
@@ -1707,7 +1708,7 @@ private fun AccountsScreen(userId: String, repository: LifeManagerRepository, fa
                     else scope.launch {
                         val existing = editingAccount
                         val account = if (existing == null) {
-                            AccountEntity(userId = userId, name = name.trim(), accountType = type, openingBalanceToman = amount, note = note.trim())
+                            AccountEntity(userId = userId, name = name.trim(), accountType = type, openingBalanceToman = amount, note = note.trim(), sharedSpaceId = familySpaceId)
                         } else {
                             existing.copy(name = name.trim(), accountType = type, openingBalanceToman = amount, note = note.trim())
                         }
