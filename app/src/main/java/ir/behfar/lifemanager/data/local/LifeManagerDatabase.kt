@@ -469,7 +469,21 @@ class LifeManagerRepository(
             "Transfer group is required."
         }
         require(outgoing.accountId != incoming.accountId) { "Source and destination accounts must differ." }
+        require(outgoing.userId == incoming.userId) { "Transfer owner must be the same." }
         require(outgoing.sharedSpaceId == incoming.sharedSpaceId) { "Both accounts must belong to the same space." }
+        val sourceAccount = dao.getAccountById(outgoing.accountId)
+            ?: throw IllegalArgumentException("Source account not found.")
+        val destinationAccount = dao.getAccountById(incoming.accountId)
+            ?: throw IllegalArgumentException("Destination account not found.")
+        require(!sourceAccount.isDeleted && !destinationAccount.isDeleted) { "Deleted accounts cannot be used for transfers." }
+        require(sourceAccount.sharedSpaceId == outgoing.sharedSpaceId && destinationAccount.sharedSpaceId == incoming.sharedSpaceId) {
+            "Transfer account scope does not match the transaction."
+        }
+        if (outgoing.sharedSpaceId == null) {
+            require(sourceAccount.userId == outgoing.userId && destinationAccount.userId == outgoing.userId) {
+                "Private transfers must use accounts owned by the current user."
+            }
+        }
         val now = System.currentTimeMillis()
         database.withTransaction {
             dao.upsertTransaction(outgoing.copy(updatedAt = now, categoryName = "انتقال وجه"))
