@@ -176,6 +176,12 @@ interface LifeManagerDao {
     @Upsert
     suspend fun upsertLifestyleRecord(record: LifestyleRecordEntity)
 
+    @Query("SELECT * FROM lifestyle_records WHERE id = :id LIMIT 1")
+    suspend fun getLifestyleRecordById(id: String): LifestyleRecordEntity?
+
+    @Upsert
+    suspend fun upsertLifestyleRecords(items: List<LifestyleRecordEntity>)
+
     @Query("SELECT * FROM lifestyle_records WHERE userId = :userId AND module = :module AND isDeleted = 0 ORDER BY eventAt DESC")
     fun observeLifestyleRecords(userId: String, module: String): Flow<List<LifestyleRecordEntity>>
 
@@ -184,6 +190,12 @@ interface LifeManagerDao {
 
     @Upsert
     suspend fun upsertDailyNote(note: DailyNoteEntity)
+
+    @Query("SELECT * FROM daily_notes WHERE userId = :userId AND dateKey = :dateKey LIMIT 1")
+    suspend fun getDailyNote(userId: String, dateKey: String): DailyNoteEntity?
+
+    @Upsert
+    suspend fun upsertDailyNotes(items: List<DailyNoteEntity>)
 
     @Query("SELECT * FROM daily_notes WHERE userId = :userId AND dateKey = :dateKey LIMIT 1")
     fun observeDailyNote(userId: String, dateKey: String): Flow<DailyNoteEntity?>
@@ -436,11 +448,34 @@ class LifeManagerRepository(
         SyncScheduler.enqueueNow(appContext)
     }
 
-    suspend fun saveLifestyleRecord(record: LifestyleRecordEntity) { dao.upsertLifestyleRecord(record.copy(updatedAt = System.currentTimeMillis())) }
-    suspend fun deleteLifestyleRecord(record: LifestyleRecordEntity) { dao.markLifestyleRecordDeleted(record.id, System.currentTimeMillis()) }
+    suspend fun saveLifestyleRecord(record: LifestyleRecordEntity) {
+        val updated = record.copy(updatedAt = System.currentTimeMillis())
+        database.withTransaction {
+            dao.upsertLifestyleRecord(updated)
+            dao.enqueue(SyncOperationEntity("lifestyle_record", updated.id, "upsert"))
+        }
+        SyncScheduler.enqueueNow(appContext)
+    }
+
+    suspend fun deleteLifestyleRecord(record: LifestyleRecordEntity) {
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            dao.markLifestyleRecordDeleted(record.id, now)
+            dao.enqueue(SyncOperationEntity("lifestyle_record", record.id, "upsert", queuedAt = now))
+        }
+        SyncScheduler.enqueueNow(appContext)
+    }
+
     fun observeLifestyleRecords(userId: String, module: String) = dao.observeLifestyleRecords(userId, module)
 
-    suspend fun saveDailyNote(note: DailyNoteEntity) { dao.upsertDailyNote(note.copy(updatedAt = System.currentTimeMillis())) }
+    suspend fun saveDailyNote(note: DailyNoteEntity) {
+        val updated = note.copy(updatedAt = System.currentTimeMillis())
+        database.withTransaction {
+            dao.upsertDailyNote(updated)
+            dao.enqueue(SyncOperationEntity("daily_note", updated.dateKey, "upsert"))
+        }
+        SyncScheduler.enqueueNow(appContext)
+    }
     fun observeDailyNote(userId: String, dateKey: String) = dao.observeDailyNote(userId, dateKey)
     fun observeDailyNotes(userId: String) = dao.observeDailyNotes(userId)
 
