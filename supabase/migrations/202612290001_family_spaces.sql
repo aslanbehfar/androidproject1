@@ -183,6 +183,9 @@ begin
   update public.finance_records set shared_space_id = new_space, updated_at = now()
   where owner_id = auth.uid() and shared_space_id is null and deleted_at is null;
 
+  update public.tasks set shared_space_id = new_space, updated_at = now()
+  where owner_id = auth.uid() and category = 'shared' and shared_space_id is null and deleted_at is null;
+
   invite := upper(substr(md5(gen_random_uuid()::text || clock_timestamp()::text), 1, 10));
   insert into public.family_invites(space_id, code, created_by, expires_at)
   values (new_space, invite, auth.uid(), now() + interval '14 days');
@@ -247,6 +250,9 @@ begin
 
   update public.finance_records set shared_space_id = invite_row.space_id, updated_at = now()
   where owner_id = auth.uid() and shared_space_id is null and deleted_at is null;
+
+  update public.tasks set shared_space_id = invite_row.space_id, updated_at = now()
+  where owner_id = auth.uid() and category = 'shared' and shared_space_id is null and deleted_at is null;
 
   update public.family_invites set uses = uses + 1 where id = invite_row.id;
   return invite_row.space_id;
