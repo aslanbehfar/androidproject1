@@ -1128,30 +1128,53 @@ private fun SectionScreen(
 @Composable
 private fun TaskHubScreen(userId: String, repository: LifeManagerRepository, familySpaceId: String?) {
     var category by remember { mutableStateOf("personal") }
-    val categories = listOf(Triple("personal","کارهای شخصی",Icons.Rounded.Person), Triple("shared","کارهای مشترک",Icons.Rounded.Groups), Triple("company","کارهای شرکت",Icons.Rounded.Business))
-    Column(Modifier.fillMaxSize().background(Bg).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("مدیریت کارها", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        categories.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { item ->
-                    Column(Modifier.weight(1f).background(if(category==item.first) Panel2 else Panel, RoundedCornerShape(14.dp)).clickable { category=item.first }.padding(vertical=14.dp), horizontalAlignment=Alignment.CenterHorizontally) {
-                        Icon(item.third, null, tint=if(category==item.first) Mint else Muted, modifier=Modifier.size(25.dp))
-                        Text(item.second, color=White, fontSize=11.sp)
-                    }
-                }
+    val categories = listOf(
+        "personal" to "شخصی",
+        "shared" to "اشتراکی",
+        "company" to "شرکت"
+    )
+    Column(
+        Modifier.fillMaxSize().background(Bg).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("مدیریت کارها", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            categories.forEach { item ->
+                FilterChip(
+                    selected = category == item.first,
+                    onClick = { category = item.first },
+                    label = { Text(item.second, fontSize = 12.sp) },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
-        TaskCalendarScreen(userId, category, repository, familySpaceId)
+        TaskCalendarScreen(
+            userId = userId,
+            category = category,
+            repository = repository,
+            familySpaceId = familySpaceId,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
 @Composable
-private fun TaskCalendarScreen(userId: String, category: String, repository: LifeManagerRepository, familySpaceId: String?) {
+private fun TaskCalendarScreen(
+    userId: String,
+    category: String,
+    repository: LifeManagerRepository,
+    familySpaceId: String?,
+    modifier: Modifier = Modifier
+) {
     val tasks by repository.observeTasks(userId, familySpaceId).collectAsState(initial = emptyList())
     val dailyNotes by repository.observeDailyNotes(userId, familySpaceId).collectAsState(initial = emptyList())
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var isSharedNote by remember { mutableStateOf(false) }
     var noteContent by remember { mutableStateOf("") }
+    var noteStatus by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<TaskEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
@@ -1173,27 +1196,53 @@ private fun TaskCalendarScreen(userId: String, category: String, repository: Lif
     }
     val noteDates = dailyNotes.filter { !it.isDeleted && (it.sharedSpaceId == null || it.sharedSpaceId == familySpaceId) }
         .map { it.dateKey }.toSet()
+
     LaunchedEffect(selectedDate, isSharedNote, dailyNotes) {
         noteContent = selectedNote?.content.orEmpty()
+        noteStatus = null
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(16.dp)).padding(10.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick={ selectedDate=jalaliToGregorian(jalali.year,jalali.month,1).minusDays(1) }) { Icon(Icons.Rounded.ChevronRight,null,tint=Mint) }
-                Text("${monthNames[jalali.month-1]} ${jalali.year.toString().toPersianDigits()}",color=White,fontWeight=FontWeight.Bold)
-                IconButton(onClick={ selectedDate=jalaliToGregorian(jalali.year,jalali.month,1).plusMonths(1) }) { Icon(Icons.Rounded.ChevronLeft,null,tint=Mint) }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        // Compact calendar stays at the top; the note editor and its save button remain visible.
+        Column(
+            Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp)).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { selectedDate = jalaliToGregorian(jalali.year,jalali.month,1).minusDays(1) },
+                    modifier = Modifier.size(34.dp)
+                ) { Icon(Icons.Rounded.ChevronRight,null,tint=Mint) }
+                Text("\${monthNames[jalali.month-1]} \${jalali.year.toString().toPersianDigits()}",color=White,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                IconButton(
+                    onClick = { selectedDate = jalaliToGregorian(jalali.year,jalali.month,1).plusMonths(1) },
+                    modifier = Modifier.size(34.dp)
+                ) { Icon(Icons.Rounded.ChevronLeft,null,tint=Mint) }
             }
-            Row(Modifier.fillMaxWidth()) { listOf("ش","ی","د","س","چ","پ","ج").forEach { Text(it,Modifier.weight(1f),color=Muted,textAlign=TextAlign.Center,fontSize=11.sp) } }
+            Row(Modifier.fillMaxWidth()) {
+                listOf("ش","ی","د","س","چ","پ","ج").forEach {
+                    Text(it,Modifier.weight(1f),color=Muted,textAlign=TextAlign.Center,fontSize=10.sp)
+                }
+            }
             (List(offset){0}+(1..length).toList()).chunked(7).forEach { week ->
                 Row(Modifier.fillMaxWidth()) {
                     week.forEach { day ->
-                        Box(Modifier.weight(1f).height(38.dp),contentAlignment=Alignment.Center) {
+                        Box(Modifier.weight(1f).height(31.dp),contentAlignment=Alignment.Center) {
                             if(day>0) {
                                 val date=jalaliToGregorian(jalali.year,jalali.month,day)
                                 val hasTask=date in taskDates
                                 val hasNote=date.toString() in noteDates
-                                Column(Modifier.fillMaxWidth().padding(1.dp).background(if(date==selectedDate) Mint.copy(alpha=.22f) else Color.Transparent,RoundedCornerShape(8.dp)).clickable { selectedDate=date },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                                    Text(day.toString().toPersianDigits(),color=if(date==selectedDate) Mint else White,fontSize=13.sp)
+                                Column(
+                                    Modifier.fillMaxWidth().padding(1.dp)
+                                        .background(if(date==selectedDate) Mint.copy(alpha=.22f) else Color.Transparent,RoundedCornerShape(7.dp))
+                                        .clickable { selectedDate=date; noteStatus=null },
+                                    horizontalAlignment=Alignment.CenterHorizontally,
+                                    verticalArrangement=Arrangement.Center
+                                ) {
+                                    Text(day.toString().toPersianDigits(),color=if(date==selectedDate) Mint else White,fontSize=12.sp)
                                     Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                                         Box(Modifier.size(4.dp).background(if(hasTask) Color(0xFF35C879) else Color.Transparent,CircleShape))
                                         Box(Modifier.size(4.dp).background(if(hasNote) Blue else Color.Transparent,CircleShape))
@@ -1205,92 +1254,149 @@ private fun TaskCalendarScreen(userId: String, category: String, repository: Lif
                     repeat(7-week.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Text("نقطه سبز: کار ثبت شده | نقطه آبی: یادداشت ثبت شده",color=Muted,fontSize=10.sp)
+            Text("نقطه سبز: کار | نقطه آبی: یادداشت",color=Muted,fontSize=9.sp)
         }
+
+        // Daily note card is directly below the calendar; save is not hidden under the task list.
+        Column(
+            Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(13.dp)).padding(9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("یادداشت روز", color=White, fontWeight=FontWeight.Bold, fontSize=14.sp)
+                    Text(
+                        "\${jalali.day.toString().toPersianDigits()} \${monthNames[jalali.month-1]} \${jalali.year.toString().toPersianDigits()}",
+                        color=Muted,
+                        fontSize=10.sp
+                    )
+                }
+                FilterChip(selected=!isSharedNote,onClick={ isSharedNote=false },label={ Text("شخصی",fontSize=11.sp) })
+                if(familySpaceId!=null) {
+                    FilterChip(selected=isSharedNote,onClick={ isSharedNote=true },label={ Text("اشتراکی",fontSize=11.sp) })
+                }
+            }
+            OutlinedTextField(
+                value=noteContent,
+                onValueChange={ noteContent=it; noteStatus=null },
+                modifier=Modifier.fillMaxWidth(),
+                minLines=2,
+                maxLines=2,
+                label={ Text(if(isSharedNote) "یادداشت اعضای خانواده" else "یادداشت خصوصی این روز") },
+                textStyle=LocalTextStyle.current.copy(fontSize=13.sp)
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                noteStatus?.let { Text(it,color=Mint,fontSize=10.sp,modifier=Modifier.weight(1f)) }
+                    ?: Spacer(Modifier.weight(1f))
+                Button(
+                    onClick={
+                        scope.launch {
+                            val old=selectedNote
+                            repository.saveDailyNote(
+                                DailyNoteEntity(
+                                    id=old?.id ?: java.util.UUID.randomUUID().toString(),
+                                    userId=old?.userId ?: userId,
+                                    sharedSpaceId=selectedNoteSpaceId,
+                                    dateKey=selectedDate.toString(),
+                                    content=noteContent.trim()
+                                )
+                            )
+                            noteStatus="یادداشت ذخیره شد"
+                        }
+                    },
+                    enabled=noteContent.isNotBlank() && (!isSharedNote || familySpaceId!=null),
+                    modifier=Modifier.height(40.dp),
+                    contentPadding=PaddingValues(horizontal=18.dp, vertical=0.dp)
+                ) { Text("ثبت یادداشت",fontSize=12.sp) }
+            }
+            Text(
+                if(isSharedNote) "این یادداشت با اعضای همین خانواده همگام می‌شود."
+                else "این یادداشت فقط روی همین گوشی ذخیره می‌شود.",
+                color=Muted,
+                fontSize=9.sp
+            )
+            if(isSharedNote && familySpaceId==null) {
+                Text("برای یادداشت اشتراکی ابتدا به فضای خانوادگی بپیوند.",color=Muted,fontSize=10.sp)
+            }
+        }
+
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text("${jalali.day.toString().toPersianDigits()} ${monthNames[jalali.month-1]} ${jalali.year.toString().toPersianDigits()}",Modifier.weight(1f),color=White,fontWeight=FontWeight.SemiBold)
-            Button(onClick={ editing=null; title=""; description=""; showEditor=true }) { Icon(Icons.Rounded.Add,null); Text("افزودن کار") }
+            Text("کارهای این روز",Modifier.weight(1f),color=White,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+            Button(
+                onClick={ editing=null; title=""; description=""; showEditor=true },
+                contentPadding=PaddingValues(horizontal=12.dp,vertical=5.dp),
+                modifier=Modifier.height(36.dp)
+            ) { Icon(Icons.Rounded.Add,null,modifier=Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("افزودن کار",fontSize=11.sp) }
         }
-        if (category == "shared" && familySpaceId == null) {
-            Text("برای ثبت کار مشترک، ابتدا از آیکون خانواده در صفحه خانه یک فضای خانوادگی بساز یا عضو شو.", color = Muted, fontSize = 12.sp)
+        if(category=="shared" && familySpaceId==null) {
+            Text("برای ثبت کار اشتراکی ابتدا از صفحه خانه یک فضای خانوادگی بساز یا عضو شو.",color=Muted,fontSize=11.sp)
         }
-        if(selectedTasks.isEmpty()) Text("برای این روز کاری ثبت نشده است.",color=Muted,fontSize=12.sp)
-        else LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)) {
-            items(selectedTasks.size) { index ->
-                val task=selectedTasks[index]
-                Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(12.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = task.status == "completed",
-                        onCheckedChange = { checked ->
-                            scope.launch { repository.saveTask(task.copy(status = if (checked) "completed" else "pending")) }
-                        },
-                        colors = CheckboxDefaults.colors(checkedColor = Mint)
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(task.title,color=if(task.status=="completed") Muted else White,fontWeight=FontWeight.SemiBold)
-                        if(task.description.isNotBlank()) Text(task.description,color=Muted,fontSize=11.sp)
-                    }
-                    IconButton(onClick={ editing=task; title=task.title; description=task.description; showEditor=true }) { Icon(Icons.Rounded.Edit,null,tint=Blue) }
-                    IconButton(onClick={ deleting=task }) { Icon(Icons.Rounded.DeleteOutline,null,tint=Red) }
-                }
-            }
-        }
-    }
-    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("یادداشت روز", color = White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            FilterChip(selected = !isSharedNote, onClick = { isSharedNote = false }, label = { Text("شخصی") })
-            if (familySpaceId != null) {
-                Spacer(Modifier.width(6.dp))
-                FilterChip(selected = isSharedNote, onClick = { isSharedNote = true }, label = { Text("اشتراکی") })
-            }
-        }
-        OutlinedTextField(
-            value = noteContent,
-            onValueChange = { noteContent = it },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 3,
-            label = { Text(if (isSharedNote) "یادداشت قابل مشاهده برای اعضای خانواده" else "یادداشت خصوصی این روز") }
-        )
-        Button(
-            onClick = {
-                scope.launch {
-                    val old = selectedNote
-                    repository.saveDailyNote(
-                        DailyNoteEntity(
-                            id = old?.id ?: java.util.UUID.randomUUID().toString(),
-                            userId = old?.userId ?: userId,
-                            sharedSpaceId = selectedNoteSpaceId,
-                            dateKey = selectedDate.toString(),
-                            content = noteContent.trim()
+        if(selectedTasks.isEmpty()) {
+            Text("برای این روز کاری ثبت نشده است.",color=Muted,fontSize=11.sp)
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement=Arrangement.spacedBy(6.dp),
+                contentPadding=PaddingValues(bottom=6.dp)
+            ) {
+                items(selectedTasks.size) { index ->
+                    val task=selectedTasks[index]
+                    Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(11.dp)).padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Checkbox(
+                            checked=task.status=="completed",
+                            onCheckedChange={ checked -> scope.launch { repository.saveTask(task.copy(status=if(checked) "completed" else "pending")) } },
+                            colors=CheckboxDefaults.colors(checkedColor=Mint),
+                            modifier=Modifier.size(38.dp)
                         )
-                    )
+                        Column(Modifier.weight(1f)) {
+                            Text(task.title,color=if(task.status=="completed") Muted else White,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                            if(task.description.isNotBlank()) Text(task.description,color=Muted,fontSize=10.sp,maxLines=2)
+                        }
+                        IconButton(onClick={ editing=task; title=task.title; description=task.description; showEditor=true },modifier=Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Edit,null,tint=Blue,modifier=Modifier.size(18.dp))
+                        }
+                        IconButton(onClick={ deleting=task },modifier=Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.DeleteOutline,null,tint=Red,modifier=Modifier.size(18.dp))
+                        }
+                    }
                 }
-            },
-            enabled = noteContent.isNotBlank() && (!isSharedNote || familySpaceId != null),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("ذخیره یادداشت") }
-        Text(
-            if (isSharedNote) "این یادداشت با اعضای همین فضای خانوادگی همگام می‌شود."
-            else "این یادداشت فقط روی همین گوشی ذخیره می‌شود و به سرور ارسال نمی‌شود.",
-            color = Muted,
-            fontSize = 11.sp
+            }
+        }
+    }
+
+    if(showEditor) AlertDialog(
+        onDismissRequest={showEditor=false},
+        title={Text(if(editing==null) "افزودن کار" else "ویرایش کار",color=White)},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value=title,onValueChange={title=it},label={Text("عنوان کار")},singleLine=true)
+                OutlinedTextField(value=description,onValueChange={description=it},label={Text("توضیحات")})
+            }
+        },
+        confirmButton={TextButton(onClick={
+            if(title.isNotBlank() && (category!="shared" || familySpaceId!=null)) scope.launch {
+                val due=selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val old=editing
+                repository.saveTask(
+                    if(old==null) TaskEntity(userId=userId,title=title.trim(),description=description.trim(),category=category,dueAt=due,sharedSpaceId=if(category=="shared") familySpaceId else null)
+                    else old.copy(title=title.trim(),description=description.trim(),dueAt=due,sharedSpaceId=if(category=="shared") familySpaceId else null)
+                )
+                showEditor=false
+            }
+        }) { Text("ذخیره") }},
+        dismissButton={TextButton(onClick={showEditor=false}){Text("انصراف")}},
+        containerColor=Panel
+    )
+    deleting?.let { task ->
+        AlertDialog(
+            onDismissRequest={deleting=null},
+            title={Text("حذف کار",color=White)},
+            text={Text("«\${task.title}» حذف شود؟",color=White)},
+            confirmButton={TextButton(onClick={scope.launch { repository.deleteTask(task) }; deleting=null}){Text("حذف",color=Red)}},
+            dismissButton={TextButton(onClick={deleting=null}){Text("انصراف")}},
+            containerColor=Panel
         )
     }
-    if(showEditor) AlertDialog(onDismissRequest={showEditor=false},title={Text(if(editing==null) "افزودن کار" else "ویرایش کار",color=White)},text={
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value=title,onValueChange={title=it},label={Text("عنوان کار")},singleLine=true)
-            OutlinedTextField(value=description,onValueChange={description=it},label={Text("توضیحات")})
-        }
-    },confirmButton={TextButton(onClick={
-        if(title.isNotBlank() && (category != "shared" || familySpaceId != null)) scope.launch {
-            val due=selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val old=editing
-            repository.saveTask(if(old==null) TaskEntity(userId=userId,title=title.trim(),description=description.trim(),category=category,dueAt=due,sharedSpaceId=if(category=="shared") familySpaceId else null) else old.copy(title=title.trim(),description=description.trim(),dueAt=due,sharedSpaceId=if(category=="shared") familySpaceId else null))
-            showEditor=false
-        }
-    }) { Text("ذخیره") }},dismissButton={TextButton(onClick={showEditor=false}){Text("انصراف")}},containerColor=Panel)
-    deleting?.let { task -> AlertDialog(onDismissRequest={deleting=null},title={Text("حذف کار",color=White)},text={Text("«${task.title}» حذف شود؟",color=White)},confirmButton={TextButton(onClick={scope.launch { repository.deleteTask(task) }; deleting=null}){Text("حذف",color=Red)}},dismissButton={TextButton(onClick={deleting=null}){Text("انصراف")}},containerColor=Panel) }
 }
 
 private data class JalaliDate(val year: Int, val month: Int, val day: Int)
