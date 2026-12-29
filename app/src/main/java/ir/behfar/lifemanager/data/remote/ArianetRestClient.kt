@@ -39,7 +39,15 @@ class ArianetRestClient(
         val payload = JSONObject()
             .put("id", session.userId)
             .put("display_name", displayName.ifBlank { session.email?.substringBefore("@").orEmpty() })
-        upsert("profiles", payload, session)
+        val request = Request.Builder()
+            .url("${ArianetConfig.BASE_URL}/rest/v1/profiles?on_conflict=id")
+            .header("apikey", ArianetConfig.ANON_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .header("Content-Type", "application/json")
+            .header("Prefer", "resolution=ignore-duplicates,return=minimal")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        execute(request)
     }
 
     fun createFamily(name: String, session: ArianetSession): FamilyInfo {
