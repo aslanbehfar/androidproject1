@@ -440,20 +440,21 @@ private fun Dashboard(
             }
         }
         Row(
-            Modifier.fillMaxWidth().weight(1f).background(Panel, RoundedCornerShape(16.dp))
-                .clickable { onNavigate(2) }.padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp))
+                .clickable { onNavigate(2) }.padding(horizontal = 11.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("تقویم من", color = White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Icon(Icons.Rounded.CalendarMonth, null, tint = Mint, modifier = Modifier.size(21.dp))
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("تقویم من", color = White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 Text(
                     "${weekday}، ${jalali.day.toString().toPersianDigits()} ${monthNames[jalali.month - 1]} ${jalali.year.toString().toPersianDigits()}",
-                    color = Mint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
+                    color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Medium
                 )
-                Text("برای باز کردن تقویم و مدیریت کارهای روزانه لمس کن", color = Muted, fontSize = 10.sp)
             }
-            Icon(Icons.Rounded.CalendarMonth, null, tint = Mint, modifier = Modifier.size(30.dp))
-            Icon(Icons.Rounded.ChevronLeft, null, tint = Muted)
+            Text("مشاهده", color = Muted, fontSize = 10.sp)
+            Icon(Icons.Rounded.ChevronLeft, null, tint = Muted, modifier = Modifier.size(17.dp))
         }
     }
 }
