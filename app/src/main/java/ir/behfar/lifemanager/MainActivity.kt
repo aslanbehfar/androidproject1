@@ -1204,11 +1204,24 @@ private fun ReportsScreen(userId: String, repository: LifeManagerRepository, fam
                 val data = monthTransactions(month)
                 val monthIncome = data.filter { it.type == "income" }.sumOf { it.amountToman }
                 val monthExpense = data.filter { it.type == "expense" }.sumOf { it.amountToman }
-                Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                val maxMonthValue = maxOf(monthIncome, monthExpense, 1L)
+                Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(monthLabel(month), color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("درآمد: ${monthIncome} تومان", color = Mint, fontSize = 11.sp)
                         Text("هزینه: ${monthExpense} تومان", color = Red, fontSize = 11.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("درآمد", color = Mint, fontSize = 9.sp, modifier = Modifier.width(34.dp))
+                        Box(Modifier.weight(1f).height(7.dp).background(Panel2, RoundedCornerShape(6.dp))) {
+                            Box(Modifier.fillMaxWidth((monthIncome.toFloat() / maxMonthValue.toFloat()).coerceIn(0f, 1f)).fillMaxHeight().background(Mint, RoundedCornerShape(6.dp)))
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("هزینه", color = Red, fontSize = 9.sp, modifier = Modifier.width(34.dp))
+                        Box(Modifier.weight(1f).height(7.dp).background(Panel2, RoundedCornerShape(6.dp))) {
+                            Box(Modifier.fillMaxWidth((monthExpense.toFloat() / maxMonthValue.toFloat()).coerceIn(0f, 1f)).fillMaxHeight().background(Red, RoundedCornerShape(6.dp)))
+                        }
                     }
                     Text("خالص: ${monthIncome - monthExpense} تومان", color = Muted, fontSize = 11.sp)
                 }
