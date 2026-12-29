@@ -1152,6 +1152,7 @@ private fun TaskCalendarScreen(
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var noteContent by remember { mutableStateOf("") }
     var noteStatus by remember { mutableStateOf<String?>(null) }
+    var isSharedNote by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val jalali = remember(selectedDate) { gregorianToJalali(selectedDate) }
     val monthNames = listOf("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")
@@ -1159,14 +1160,14 @@ private fun TaskCalendarScreen(
     val offset = (monthStart.dayOfWeek.value + 1) % 7
     val leap = jalaliToGregorian(jalali.year+1,1,1).toEpochDay()-jalaliToGregorian(jalali.year,1,1).toEpochDay()==366L
     val length = when { jalali.month<=6 -> 31; jalali.month<=11 -> 30; leap -> 30; else -> 29 }
-    val selectedNoteSpaceId: String? = null
+    val selectedNoteSpaceId: String? = if (isSharedNote) familySpaceId else null
     val selectedNote = dailyNotes.firstOrNull {
         it.dateKey == selectedDate.toString() && it.sharedSpaceId == selectedNoteSpaceId && !it.isDeleted
     }
     val noteDates = dailyNotes.filter { !it.isDeleted && (it.sharedSpaceId == null || it.sharedSpaceId == familySpaceId) }
         .map { it.dateKey }.toSet()
 
-    LaunchedEffect(selectedDate, dailyNotes) {
+    LaunchedEffect(selectedDate, dailyNotes, isSharedNote) {
         noteContent = selectedNote?.content.orEmpty()
         noteStatus = null
     }
@@ -1238,6 +1239,10 @@ private fun TaskCalendarScreen(
                     )
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(selected = !isSharedNote, onClick = { isSharedNote = false; noteStatus = null }, label = { Text("شخصی", fontSize = 11.sp) })
+                FilterChip(selected = isSharedNote, onClick = { if (familySpaceId != null) { isSharedNote = true; noteStatus = null } }, enabled = familySpaceId != null, label = { Text("اشتراکی", fontSize = 11.sp) })
+            }
             OutlinedTextField(
                 value=noteContent,
                 onValueChange={ noteContent=it; noteStatus=null },
@@ -1272,7 +1277,8 @@ private fun TaskCalendarScreen(
                 ) { Text("ثبت یادداشت",fontSize=12.sp) }
             }
             Text(
-                "این یادداشت فقط روی همین گوشی ذخیره می‌شود.",
+                if (isSharedNote) "این یادداشت با اعضای فضای خانوادگی به اشتراک گذاشته می‌شود."
+                else "این یادداشت فقط روی همین گوشی ذخیره می‌شود.",
                 color=Muted,
                 fontSize=9.sp
             )
