@@ -17,6 +17,27 @@ android {
         versionName = "1.2.0"
     }
 
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+            val keystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            val keyAliasValue = System.getenv("ANDROID_KEY_ALIAS")
+            val keyPasswordValue = System.getenv("ANDROID_KEY_PASSWORD")
+            if (!keystorePath.isNullOrBlank()) storeFile = file(keystorePath)
+            if (!keystorePassword.isNullOrBlank()) storePassword = keystorePassword
+            if (!keyAliasValue.isNullOrBlank()) keyAlias = keyAliasValue
+            if (!keyPasswordValue.isNullOrBlank()) keyPassword = keyPasswordValue
+            storeType = "PKCS12"
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     buildFeatures {
         compose = true
     }
@@ -51,10 +72,7 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.4")
     ksp("androidx.room:room-compiler:2.8.4")
 
-    // Networking dependency retained for the upcoming authenticated sync layer.
     implementation("com.squareup.okhttp3:okhttp:5.1.0")
-
-    // Reliable background synchronization when a network is available.
     implementation("androidx.work:work-runtime-ktx:2.10.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
