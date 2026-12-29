@@ -199,6 +199,12 @@ interface LifeManagerDao {
     @Query("UPDATE daily_notes SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
     suspend fun markDailyNoteDeleted(id: String, updatedAt: Long)
 
+    @Query("DELETE FROM daily_notes WHERE sharedSpaceId = :spaceId")
+    suspend fun deleteDailyNotesForSpace(spaceId: String)
+
+    @Query("DELETE FROM daily_notes WHERE sharedSpaceId IS NOT NULL")
+    suspend fun deleteAllSharedDailyNotes()
+
     @Upsert
     suspend fun upsertDailyNotes(items: List<DailyNoteEntity>)
 
