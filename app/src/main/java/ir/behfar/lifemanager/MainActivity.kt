@@ -1142,31 +1142,110 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var details by remember { mutableStateOf("") }
+    var dueDateText by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    val isInstallments = recordType == "installments"
     val heading = when(recordType) { "budgets" -> "بودجه ماهانه"; "debts" -> "بدهی و طلب"; "installments" -> "اقساط و وام"; else -> "پس‌انداز" }
-    val amountLabel = when(recordType) { "budgets" -> "سقف بودجه (تومان)"; "debts" -> "مبلغ بدهی یا طلب (تومان)"; "installments" -> "مبلغ قسط یا وام (تومان)"; else -> "مبلغ پس‌انداز (تومان)" }
+    val amountLabel = when(recordType) { "budgets" -> "سقف بودجه (تومان)"; "debts" -> "مبلغ بدهی یا طلب (تومان)"; "installments" -> "مبلغ هر قسط (تومان)"; else -> "مبلغ پس‌انداز (تومان)" }
+    val today = LocalDate.now(ZoneId.of("Asia/Tehran"))
     fun open(item: FinanceRecordEntity?) {
-        editing = item; title = item?.title.orEmpty(); amount = item?.amountToman?.toString().orEmpty()
-        details = item?.details.orEmpty(); error = null; showEditor = true
+        editing = item
+        title = item?.title.orEmpty()
+        amount = item?.amountToman?.toString().orEmpty()
+        details = item?.details.orEmpty()
+        dueDateText = item?.dueAt?.let {
+            val j = gregorianToJalali(Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Tehran")).toLocalDate())
+            "%04d-%02d-%02d".format(j.year, j.month, j.day)
+        }.orEmpty()
+        error = null
+        showEditor = true
+    }
+    fun parseJalaliDate(raw: String): LocalDate? {
+        val normalized = raw.map { ch ->
+            when (ch) {
+                in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
+                in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
+                else -> ch
+            }
+        }.joinToString("").replace('/', '-')
+        val parts = normalized.split('-')
+        if (parts.size != 3) return null
+        val year = parts[0].toIntOrNull() ?: return null
+        val month = parts[1].toIntOrNull() ?: return null
+        val day = parts[2].toIntOrNull() ?: return null
+        return runCatching { jalaliToGregorian(year, month, day) }.getOrNull()
+    }
+    fun jalaliLabel(date: LocalDate): String {
+        val j = gregorianToJalali(date)
+        return "${j.day.toString().toPersianDigits()} ${listOf("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")[j.month - 1]} ${j.year.toString().toPersianDigits()}"
     }
     Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
+            if (!isInstallments) {
+                IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
+            }
             Text(heading, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { open(null) }) { Icon(Icons.Rounded.AddCircle, "افزودن", tint = Mint) }
+            if (!isInstallments) {
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { open(null) }) { Icon(Icons.Rounded.AddCircle, "افزودن", tint = Mint) }
+            }
+        }
+        if (records.isNotEmpty()) {
+            Text(
+                if (isInstallments) "مجموع اقساط ثبت‌شده: ${records.sumOf { it.amountToman }} تومان"
+                else "جمع ثبت‌شده: ${records.sumOf { it.amountToman }} تومان",
+                color = Mint, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp)
+            )
         }
         if (records.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("هنوز موردی ثبت نشده است. برای شروع + را بزن.", color = Muted, textAlign = TextAlign.Center) }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    if (isInstallments) "هنوز قسطی ثبت نکرده‌ای. از دکمه افزودن در پایین صفحه استفاده کن."
+                    else "هنوز موردی ثبت نشده است.",
+                    color = Muted, textAlign = TextAlign.Center
+                )
+            }
         } else {
-            Text("جمع ثبت‌شده: ${records.sumOf { it.amountToman }} تومان", color = Mint, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
                 items(records.size) { index ->
                     val item = records[index]
-                    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(13.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                    val dueDate = item.dueAt?.let {
+                        Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Tehran")).toLocalDate()
+                    }
+                    val daysLeft = dueDate?.let { java.time.temporal.ChronoUnit.DAYS.between(today, it) }
+                    Row(
+                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(13.dp)).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
                             Text("${item.amountToman} تومان", color = Mint)
+                            if (isInstallments) {
+                                Text(
+                                    dueDate?.let { "سررسید: ${jalaliLabel(it)}" } ?: "تاریخ سررسید ثبت نشده",
+                                    color = Blue, fontSize = 11.sp
+                                )
+                                Text(
+                                    when {
+                                        daysLeft == null -> "برای محاسبه زمان باقی‌مانده، تاریخ سررسید را وارد کن"
+                                        daysLeft > 0 -> "${daysLeft.toString().toPersianDigits()} روز مانده"
+                                        daysLeft == 0L -> "امروز موعد پرداخت است"
+                                        else -> "${kotlin.math.abs(daysLeft).toString().toPersianDigits()} روز از سررسید گذشته"
+                                    },
+                                    color = when {
+                                        daysLeft == null -> Muted
+                                        daysLeft < 0 -> Red
+                                        daysLeft == 0L -> Blue
+                                        else -> Mint
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                             if (item.details.isNotBlank()) Text(item.details, color = Muted, fontSize = 11.sp)
                         }
                         IconButton(onClick = { open(item) }) { Icon(Icons.Rounded.Edit, "ویرایش", tint = Blue) }
@@ -1175,36 +1254,89 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
                 }
             }
         }
+        if (isInstallments) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onBack,
+                    modifier = Modifier.weight(1f).height(50.dp),
+                    shape = RoundedCornerShape(13.dp)
+                ) {
+                    Icon(Icons.Rounded.ArrowBack, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("بازگشت")
+                }
+                Button(
+                    onClick = { open(null) },
+                    modifier = Modifier.weight(1f).height(50.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg)
+                ) {
+                    Icon(Icons.Rounded.Add, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("افزودن قسط", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
     if (showEditor) AlertDialog(
-        onDismissRequest = { showEditor = false }, title = { Text(if (editing == null) "افزودن مورد" else "ویرایش مورد", color = White) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, singleLine = true)
-            OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit) }, label = { Text(amountLabel) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-            OutlinedTextField(value = details, onValueChange = { details = it }, label = { Text("توضیحات") })
-            error?.let { Text(it, color = Red, fontSize = 12.sp) }
-        } },
-        confirmButton = { TextButton(onClick = {
-            val value = amount.toLongOrNull()
-            if (title.isBlank()) error = "عنوان را وارد کن."
-            else if (value == null || value <= 0) error = "مبلغ معتبر وارد کن."
-            else scope.launch {
-                repository.saveFinanceRecord(FinanceRecordEntity(
-                    id = editing?.id ?: java.util.UUID.randomUUID().toString(), userId = userId,
-                    recordType = recordType, title = title.trim(), amountToman = value, details = details.trim(),
-                    paidMonthKey = editing?.paidMonthKey
-                ))
-                showEditor = false
+        onDismissRequest = { showEditor = false },
+        title = { Text(if (editing == null) "افزودن مورد" else "ویرایش مورد", color = White) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(if (isInstallments) "نام قسط / وام" else "عنوان") }, singleLine = true)
+                OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit) }, label = { Text(amountLabel) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                if (isInstallments) {
+                    OutlinedTextField(
+                        value = dueDateText,
+                        onValueChange = { dueDateText = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '/' } },
+                        label = { Text("تاریخ سررسید شمسی (مثلاً ۱۴۰۵-۱۰-۱۵)") },
+                        supportingText = { Text("تعداد روزهای باقی‌مانده بر اساس این تاریخ محاسبه می‌شود.") },
+                        singleLine = true
+                    )
+                }
+                OutlinedTextField(value = details, onValueChange = { details = it }, label = { Text("توضیحات") })
+                error?.let { Text(it, color = Red, fontSize = 12.sp) }
             }
-        }) { Text("ذخیره") } },
-        dismissButton = { TextButton(onClick = { showEditor = false }) { Text("انصراف") } }, containerColor = Panel
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val value = amount.toLongOrNull()
+                val dueDate = if (isInstallments && dueDateText.isNotBlank()) parseJalaliDate(dueDateText) else null
+                if (title.isBlank()) error = "عنوان را وارد کن."
+                else if (value == null || value <= 0) error = "مبلغ معتبر وارد کن."
+                else if (isInstallments && dueDate == null) error = "تاریخ سررسید شمسی معتبر وارد کن."
+                else scope.launch {
+                    repository.saveFinanceRecord(FinanceRecordEntity(
+                        id = editing?.id ?: java.util.UUID.randomUUID().toString(),
+                        userId = userId,
+                        recordType = recordType,
+                        title = title.trim(),
+                        amountToman = value,
+                        details = details.trim(),
+                        dueAt = if (isInstallments) dueDate?.atStartOfDay(ZoneId.of("Asia/Tehran"))?.toInstant()?.toEpochMilli() else editing?.dueAt,
+                        paidMonthKey = editing?.paidMonthKey
+                    ))
+                    showEditor = false
+                }
+            }) { Text("ذخیره") }
+        },
+        dismissButton = { TextButton(onClick = { showEditor = false }) { Text("انصراف") } },
+        containerColor = Panel
     )
-    deleting?.let { item -> AlertDialog(
-        onDismissRequest = { deleting = null }, title = { Text("حذف مورد", color = White) },
-        text = { Text("«${item.title}» حذف شود؟", color = White) },
-        confirmButton = { TextButton(onClick = { scope.launch { repository.deleteFinanceRecord(item) }; deleting = null }) { Text("حذف", color = Red) } },
-        dismissButton = { TextButton(onClick = { deleting = null }) { Text("انصراف") } }, containerColor = Panel
-    ) }
+    deleting?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("حذف مورد", color = White) },
+            text = { Text("«${item.title}» حذف شود؟", color = White) },
+            confirmButton = { TextButton(onClick = { scope.launch { repository.deleteFinanceRecord(item) }; deleting = null }) { Text("حذف", color = Red) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("انصراف") } },
+            containerColor = Panel
+        )
+    }
 }
 
 @Composable
