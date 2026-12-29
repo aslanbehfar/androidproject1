@@ -80,15 +80,16 @@ class MainActivity : ComponentActivity() {
         }
         SyncScheduler.schedulePeriodic(this)
         SyncScheduler.enqueueNow(this)
+        val sessionStore = ir.behfar.lifemanager.data.local.SessionStore(this)
+        val savedSession = sessionStore.load()
         setContent {
-            val sessionStore = ir.behfar.lifemanager.data.local.SessionStore(this)
             val database = LifeManagerDatabase.getInstance(this)
             val repository = LifeManagerRepository(database, this)
             val familyStore = FamilyStore(this)
             LifeManagerApp(
                 repository = repository,
                 familyStore = familyStore,
-                initialSession = null,
+                initialSession = savedSession,
                 persistSession = { session -> sessionStore.save(session) },
                 authenticate = { email, password, isSignUp, displayName ->
                     withContext(Dispatchers.IO) {
@@ -1078,8 +1079,49 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
         }
         Spacer(Modifier.height(10.dp))
         Text("دسته‌بندی‌ها", color = White, fontWeight = FontWeight.SemiBold)
-        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-            items(types.size) { i -> FilterChip(selected = selectedType == types[i], onClick = { selectedType = types[i] }, label = { Text(types[i], fontSize = 11.sp) }) }
+        if (isVehicle || module == "health") {
+            val categoryIcon: (String) -> ImageVector = { type ->
+                when (type) {
+                    "خودرو و مشخصات" -> Icons.Rounded.DirectionsCar
+                    "کارکرد کیلومتر" -> Icons.Rounded.Speed
+                    "سوخت‌گیری" -> Icons.Rounded.LocalGasStation
+                    "هزینه خودرو" -> Icons.Rounded.Payments
+                    "سرویس دوره‌ای" -> Icons.Rounded.Build
+                    "تعمیرات" -> Icons.Rounded.Handyman
+                    "بیمه و مدارک" -> Icons.Rounded.Folder
+                    "وزن و شاخص بدن" -> Icons.Rounded.MonitorWeight
+                    "ورزش و تمرین" -> Icons.Rounded.FitnessCenter
+                    "تغذیه و کالری" -> Icons.Rounded.Restaurant
+                    "آب مصرفی" -> Icons.Rounded.WaterDrop
+                    "خواب" -> Icons.Rounded.Bedtime
+                    "دارو و مکمل" -> Icons.Rounded.Medication
+                    "آزمایش" -> Icons.Rounded.Science
+                    else -> Icons.Rounded.Favorite
+                }
+            }
+            types.chunked(3).forEach { group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    group.forEach { type ->
+                        val chosen = selectedType == type
+                        Column(
+                            Modifier.weight(1f)
+                                .background(if (chosen) Panel2 else Panel, RoundedCornerShape(15.dp))
+                                .clickable { selectedType = type }
+                                .padding(vertical = 12.dp, horizontal = 5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(categoryIcon(type), contentDescription = type, tint = if (chosen) Mint else Muted, modifier = Modifier.size(25.dp))
+                            Text(type, color = if (chosen) Mint else White, fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 2)
+                        }
+                    }
+                    repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        } else {
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                items(types.size) { i -> FilterChip(selected = selectedType == types[i], onClick = { selectedType = types[i] }, label = { Text(types[i], fontSize = 11.sp) }) }
+            }
         }
         val visible = records.filter { it.recordType == selectedType }
         if (visible.isEmpty()) {
