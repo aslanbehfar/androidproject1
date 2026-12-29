@@ -924,7 +924,15 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
         val year = parts[0].toIntOrNull() ?: return null
         val month = parts[1].toIntOrNull() ?: return null
         val day = parts[2].toIntOrNull() ?: return null
-        if (month !in 1..12 || day !in 1..31) return null
+        if (year !in 1300..1500 || month !in 1..12) return null
+        val isLeapJalali = jalaliToGregorian(year + 1, 1, 1).toEpochDay() - jalaliToGregorian(year, 1, 1).toEpochDay() == 366L
+        val maxDay = when {
+            month <= 6 -> 31
+            month <= 11 -> 30
+            isLeapJalali -> 30
+            else -> 29
+        }
+        if (day !in 1..maxDay) return null
         return runCatching { jalaliToGregorian(year, month, day) }.getOrNull()
     }
     fun lifestyleJalaliText(timestamp: Long): String {
@@ -1089,7 +1097,7 @@ private fun ReportsScreen(userId: String, repository: LifeManagerRepository, fam
         Column(Modifier.fillMaxWidth().padding(top = 9.dp).background(Panel2, RoundedCornerShape(14.dp)).padding(13.dp)) {
             Text("مانده خالص ماه", color = Muted, fontSize = 12.sp)
             Text("${income - expense} تومان", color = if (income >= expense) Mint else Red, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("${current.size.toString().toPersianDigits()} تراکنش ثبت‌شده", color = Muted, fontSize = 10.sp)
+            Text("${current.count { it.type == "income" || it.type == "expense" }.toString().toPersianDigits()} تراکنش درآمد/هزینه ثبت‌شده", color = Muted, fontSize = 10.sp)
         }
         Text("شش ماه اخیر", color = White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
