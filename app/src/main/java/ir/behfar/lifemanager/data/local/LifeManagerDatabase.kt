@@ -38,7 +38,7 @@ data class AccountEntity(
 
 @Entity(
     tableName = "transactions",
-    indices = [Index("userId"), Index("accountId"), Index("occurredAt"), Index("updatedAt")]
+    indices = [Index("userId"), Index("accountId"), Index("occurredAt"), Index("updatedAt"), Index("transferGroupId")]
 )
 data class TransactionEntity(
     @PrimaryKey val id: String = UUID.randomUUID().toString(),
