@@ -359,7 +359,7 @@ abstract class LifeManagerDatabase : RoomDatabase() {
                         dateKey TEXT NOT NULL,
                         content TEXT NOT NULL,
                         updatedAt INTEGER NOT NULL,
-                        isDeleted INTEGER NOT NULL DEFAULT 0
+                        isDeleted INTEGER NOT NULL
                     )
                 """.trimIndent())
                 db.execSQL("""
