@@ -105,6 +105,8 @@ data class LifestyleRecordEntity(
     val value: Double? = null,
     val unit: String = "",
     val details: String = "",
+    val targetValue: Double? = null,
+    val lastCompletedDateKey: String? = null,
     val eventAt: Long = System.currentTimeMillis(),
     val reminderAt: Long? = null,
     val updatedAt: Long = System.currentTimeMillis(),
@@ -306,7 +308,7 @@ interface LifeManagerDao {
         FinanceRecordEntity::class,
         LifestyleRecordEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class LifeManagerDatabase : RoomDatabase() {
@@ -373,6 +375,13 @@ abstract class LifeManagerDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE lifestyle_records ADD COLUMN targetValue REAL")
+                db.execSQL("ALTER TABLE lifestyle_records ADD COLUMN lastCompletedDateKey TEXT")
+            }
+        }
+
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("""
@@ -412,7 +421,7 @@ abstract class LifeManagerDatabase : RoomDatabase() {
                     context.applicationContext,
                     LifeManagerDatabase::class.java,
                     "lifemanager.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build().also { INSTANCE = it }
             }
     }
 }
