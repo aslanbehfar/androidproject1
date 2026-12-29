@@ -392,7 +392,7 @@ private fun FamilyScreen(
                                 val family = withContext(Dispatchers.IO) { client.createFamily(familyName.trim(), session) }
                                 families = withContext(Dispatchers.IO) { client.getFamilies(session) }
                                 inviteCode = client.lastCreatedInviteCode
-                                repository.moveFinanceRecordsToFamily(session.userId, family.id)
+                                repository.moveFinancialDataToFamily(session.userId, family.id)
                                 onFamilyChanged(family.id, family.name)
                                 message = "خانواده ساخته شد. کد دعوت را برای اعضا بفرست."
                                 SyncScheduler.enqueueNow(appContext)
@@ -426,7 +426,7 @@ private fun FamilyScreen(
                                 families = withContext(Dispatchers.IO) { client.getFamilies(session) }
                                 val family = families.firstOrNull { it.id == id }
                                 val name = family?.name ?: "خانواده مشترک"
-                                repository.moveFinanceRecordsToFamily(session.userId, id)
+                                repository.moveFinancialDataToFamily(session.userId, id)
                                 onFamilyChanged(id, name)
                                 message = "با موفقیت عضو خانواده شدی. حساب‌های مالی فعلی‌ات مشترک شدند."
                                 joinCode = ""
