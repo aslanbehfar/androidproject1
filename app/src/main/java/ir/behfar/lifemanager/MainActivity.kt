@@ -8,6 +8,7 @@ import ir.behfar.lifemanager.data.remote.SyncScheduler
 import ir.behfar.lifemanager.data.local.AccountEntity
 import ir.behfar.lifemanager.data.local.DailyNoteEntity
 import ir.behfar.lifemanager.data.local.FinanceRecordEntity
+import ir.behfar.lifemanager.data.local.LifestyleRecordEntity
 import ir.behfar.lifemanager.data.local.TransactionEntity
 import ir.behfar.lifemanager.data.local.TaskEntity
 import ir.behfar.lifemanager.data.local.LifeManagerDatabase
@@ -698,9 +699,9 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
         Row(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(13.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (isVehicle) "هزینه‌های ثبت‌شده خودرو" else "ثبت‌های سلامت", color = Muted, fontSize = 11.sp)
-                Text(if (isVehicle) "\${totalCost.toLong()} تومان" else "\${records.size} مورد ثبت‌شده", color = Mint, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                Text(if (isVehicle) "${totalCost.toLong()} تومان" else "${records.size} مورد ثبت‌شده", color = Mint, fontWeight = FontWeight.Bold, fontSize = 19.sp)
             }
-            Text("\${records.size} رکورد", color = White, fontSize = 12.sp)
+            Text("${records.size} رکورد", color = White, fontSize = 12.sp)
         }
         Spacer(Modifier.height(10.dp))
         Text("دسته‌بندی‌ها", color = White, fontWeight = FontWeight.SemiBold)
@@ -725,10 +726,10 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
-                            if (item.value != null) Text("\${item.value} \${item.unit}", color = Mint, fontSize = 12.sp)
+                            if (item.value != null) Text("${item.value} ${item.unit}", color = Mint, fontSize = 12.sp)
                             Text(java.time.Instant.ofEpochMilli(item.eventAt).atZone(ZoneId.of("Asia/Tehran")).toLocalDate().toString(), color = Muted, fontSize = 10.sp)
                             if (item.details.isNotBlank()) Text(item.details, color = Muted, fontSize = 11.sp, maxLines = 2)
-                            if (item.reminderAt != null) Text("یادآوری: \${java.time.Instant.ofEpochMilli(item.reminderAt).atZone(ZoneId.of("Asia/Tehran")).toLocalDate()}", color = Blue, fontSize = 10.sp)
+                            if (item.reminderAt != null) Text("یادآوری: ${java.time.Instant.ofEpochMilli(item.reminderAt).atZone(ZoneId.of("Asia/Tehran")).toLocalDate()}", color = Blue, fontSize = 10.sp)
                         }
                         IconButton(onClick = { openEditor(item) }) { Icon(Icons.Rounded.Edit, "ویرایش", tint = Blue) }
                         IconButton(onClick = { deleting = item }) { Icon(Icons.Rounded.DeleteOutline, "حذف", tint = Red) }
@@ -775,7 +776,7 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
     )
     deleting?.let { item -> AlertDialog(
         onDismissRequest = { deleting = null }, title = { Text("حذف رکورد", color = White) },
-        text = { Text("«\${item.title}» حذف شود؟", color = White) },
+        text = { Text("«${item.title}» حذف شود؟", color = White) },
         confirmButton = { TextButton(onClick = { scope.launch { repository.deleteLifestyleRecord(item) }; deleting = null }) { Text("حذف", color = Red) } },
         dismissButton = { TextButton(onClick = { deleting = null }) { Text("انصراف") } }, containerColor = Panel
     ) }
