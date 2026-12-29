@@ -1396,7 +1396,7 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
                 val old = editing
                 repository.saveTransaction(TransactionEntity(
                     id = old?.id ?: java.util.UUID.randomUUID().toString(),
-                    userId = userId, accountId = accountId, type = type, amountToman = value,
+                    userId = old?.userId ?: userId, accountId = accountId, type = type, amountToman = value,
                     title = title.trim(), note = note.trim(), occurredAt = old?.occurredAt ?: System.currentTimeMillis(),
                     sharedSpaceId = accounts.firstOrNull { it.id == accountId }?.sharedSpaceId
                 ))
@@ -1594,7 +1594,7 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
                 else scope.launch {
                     repository.saveFinanceRecord(FinanceRecordEntity(
                         id = editing?.id ?: java.util.UUID.randomUUID().toString(),
-                        userId = userId,
+                        userId = editing?.userId ?: userId,
                         recordType = recordType,
                         title = title.trim(),
                         amountToman = value,
