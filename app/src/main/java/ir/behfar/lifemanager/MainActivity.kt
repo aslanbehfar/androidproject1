@@ -1298,65 +1298,6 @@ private fun ReportsScreen(userId: String, repository: LifeManagerRepository, fam
 }
 
 @Composable
-private fun SectionScreen(
-    title: String,
-    items: List<String>
-) {
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Bg)
-            .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(
-            top = 24.dp,
-            bottom = 28.dp
-        )
-    ) {
-
-        item {
-
-            Text(
-                title,
-                color = White,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(Modifier.height(10.dp))
-        }
-
-        items(items.size) { index ->
-
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Panel, RoundedCornerShape(15.dp))
-                    .clickable { }
-                    .padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                Text(
-                    items[index],
-                    color = White,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Icon(
-                    Icons.Rounded.ChevronLeft,
-                    null,
-                    tint = Muted
-                )
-            }
-        }
-    }
-}
-
-
-
-@Composable
 private fun TaskHubScreen(userId: String, repository: LifeManagerRepository, familySpaceId: String?) {
     Column(
         Modifier.fillMaxSize().background(Bg).padding(horizontal = 12.dp, vertical = 8.dp),
