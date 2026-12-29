@@ -62,7 +62,7 @@ class ArianetRestClient(
             name = result.optString("family_name", name),
             role = "owner"
         ).also {
-            lastCreatedInviteCode = result.optString("invite_code").takeIf(String::isNotBlank)
+            lastCreatedInviteCode = result.optString("invite_code").takeIf { it.isNotBlank() }
         }
     }
 
@@ -89,7 +89,7 @@ class ArianetRestClient(
             ?: return emptyList()
         return (0 until result.length()).mapNotNull { index ->
             val item = result.optJSONObject(index) ?: return@mapNotNull null
-            val id = item.optString("space_id").takeIf(String::isNotBlank) ?: return@mapNotNull null
+            val id = item.optString("space_id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
             FamilyInfo(id, item.optString("family_name"), item.optString("member_role"))
         }
     }
@@ -297,7 +297,7 @@ class ArianetRestClient(
         .put("deleted_at", if (value.isDeleted) isoNow() else JSONObject.NULL)
 
     private fun nullableString(json: JSONObject, key: String): String? =
-        if (json.isNull(key)) null else json.optString(key).takeIf(String::isNotBlank)
+        if (json.isNull(key)) null else json.optString(key).takeIf { it.isNotBlank() }
 
     private fun epoch(value: String): Long =
         runCatching { Instant.parse(value).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
