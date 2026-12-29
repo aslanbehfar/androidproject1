@@ -417,7 +417,7 @@ private fun FamilyScreen(
                                 onFamilyChanged(id, name)
                                 message = "با موفقیت عضو خانواده شدی. حساب‌های مالی فعلی‌ات مشترک شدند."
                                 joinCode = ""
-                                SyncScheduler.enqueueNow(androidx.compose.ui.platform.LocalContext.current)
+                                SyncScheduler.enqueueNow(appContext)
                             } catch (e: Exception) {
                                 error = e.message ?: "عضویت در خانواده انجام نشد."
                             } finally { loading = false }
