@@ -106,7 +106,7 @@ do $$
 declare t text;
 begin
   foreach t in array array[
-    'categories','accounts','transactions','tasks','budgets','debts',
+    'categories','accounts','transactions','finance_records','tasks','budgets','debts',
     'habits','goals','vehicles','reminders','events'
   ] loop
     execute format('drop trigger if exists prevent_owner_id_change on public.%I', t);
