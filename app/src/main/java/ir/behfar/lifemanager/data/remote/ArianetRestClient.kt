@@ -1,6 +1,7 @@
 package ir.behfar.lifemanager.data.remote
 
 import ir.behfar.lifemanager.data.local.AccountEntity
+import ir.behfar.lifemanager.data.local.FinanceRecordEntity
 import ir.behfar.lifemanager.data.local.TaskEntity
 import ir.behfar.lifemanager.data.local.TransactionEntity
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -34,6 +35,9 @@ class ArianetRestClient(
 
     fun upsertTask(value: TaskEntity, session: ArianetSession) =
         upsert("tasks", taskJson(value), session)
+
+    fun upsertFinanceRecord(value: FinanceRecordEntity, session: ArianetSession) =
+        upsert("finance_records", financeRecordJson(value), session)
 
     fun upsertProfile(session: ArianetSession, displayName: String) {
         val payload = JSONObject()
@@ -123,6 +127,26 @@ class ArianetRestClient(
                     title = j.optString("title"),
                     note = j.optString("note"),
                     occurredAt = epoch(j.optString("occurred_at")),
+                    updatedAt = epoch(j.optString("updated_at")),
+                    isDeleted = !j.isNull("deleted_at"),
+                    sharedSpaceId = nullableString(j, "shared_space_id")
+                )
+            }
+        }
+
+    fun pullFinanceRecords(session: ArianetSession, spaceId: String?): List<FinanceRecordEntity> =
+        getRows("finance_records", session, spaceId).let { rows ->
+            (0 until rows.length()).mapNotNull { i ->
+                val j = rows.optJSONObject(i) ?: return@mapNotNull null
+                FinanceRecordEntity(
+                    id = j.optString("id"),
+                    userId = j.optString("owner_id"),
+                    recordType = j.optString("record_type"),
+                    title = j.optString("title"),
+                    amountToman = j.optLong("amount_toman"),
+                    details = j.optString("details"),
+                    dueAt = nullableString(j, "due_at")?.let(::epoch),
+                    paidMonthKey = nullableString(j, "paid_month_key"),
                     updatedAt = epoch(j.optString("updated_at")),
                     isDeleted = !j.isNull("deleted_at"),
                     sharedSpaceId = nullableString(j, "shared_space_id")
@@ -245,6 +269,18 @@ class ArianetRestClient(
         .put("title", value.title)
         .put("note", value.note)
         .put("occurred_at", iso(value.occurredAt))
+        .put("deleted_at", if (value.isDeleted) isoNow() else JSONObject.NULL)
+
+    private fun financeRecordJson(value: FinanceRecordEntity) = JSONObject()
+        .put("id", value.id)
+        .put("owner_id", value.userId)
+        .put("shared_space_id", value.sharedSpaceId ?: JSONObject.NULL)
+        .put("record_type", value.recordType)
+        .put("title", value.title)
+        .put("amount_toman", value.amountToman)
+        .put("details", value.details)
+        .put("due_at", value.dueAt?.let(::iso) ?: JSONObject.NULL)
+        .put("paid_month_key", value.paidMonthKey ?: JSONObject.NULL)
         .put("deleted_at", if (value.isDeleted) isoNow() else JSONObject.NULL)
 
     private fun taskJson(value: TaskEntity) = JSONObject()
