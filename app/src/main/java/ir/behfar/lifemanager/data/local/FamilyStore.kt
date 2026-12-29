@@ -2,21 +2,24 @@ package ir.behfar.lifemanager.data.local
 
 import android.content.Context
 
-/** Stores only the selected family scope; authentication tokens remain in SessionStore. */
+/** Stores the selected family separately for each signed-in account. */
 class FamilyStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("lifemanager_family", Context.MODE_PRIVATE)
 
-    fun activeSpaceId(): String? = prefs.getString("active_space_id", null)
-    fun activeFamilyName(): String? = prefs.getString("active_family_name", null)
+    private fun idKey(userId: String) = "active_space_id_$userId"
+    private fun nameKey(userId: String) = "active_family_name_$userId"
 
-    fun setActiveFamily(spaceId: String, name: String) {
+    fun activeSpaceId(userId: String): String? = prefs.getString(idKey(userId), null)
+    fun activeFamilyName(userId: String): String? = prefs.getString(nameKey(userId), null)
+
+    fun setActiveFamily(userId: String, spaceId: String, name: String) {
         prefs.edit()
-            .putString("active_space_id", spaceId)
-            .putString("active_family_name", name)
+            .putString(idKey(userId), spaceId)
+            .putString(nameKey(userId), name)
             .apply()
     }
 
-    fun clearActiveFamily() {
-        prefs.edit().remove("active_space_id").remove("active_family_name").apply()
+    fun clearActiveFamily(userId: String) {
+        prefs.edit().remove(idKey(userId)).remove(nameKey(userId)).apply()
     }
 }
