@@ -1386,7 +1386,23 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
     var note by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("expense") }
     var accountId by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("سایر") }
+    var occurredDateText by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    val transactionCategories = listOf("خوراک و رستوران", "خرید و پوشاک", "مسکن و قبوض", "حمل‌ونقل", "خودرو", "درمان و سلامت", "تفریح", "آموزش", "حقوق و درآمد", "سایر")
+    val tehranToday = LocalDate.now(ZoneId.of("Asia/Tehran"))
+    fun parseTransactionDate(raw: String): LocalDate? {
+        val normalized = raw.map { ch ->
+            when (ch) {
+                in '۰'..'۹' -> ('0'.code + ch.code - '۰'.code).toChar()
+                in '٠'..'٩' -> ('0'.code + ch.code - '٠'.code).toChar()
+                else -> ch
+            }
+        }.joinToString("").replace('/', '-')
+        val parts = normalized.split('-')
+        if (parts.size != 3) return null
+        return runCatching { jalaliToGregorian(parts[0].toInt(), parts[1].toInt(), parts[2].toInt()) }.getOrNull()
+    }
 
     fun openEditor(item: TransactionEntity?) {
         editing = item
@@ -1395,6 +1411,11 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
         note = item?.note.orEmpty()
         type = item?.type ?: "expense"
         accountId = item?.accountId ?: accounts.firstOrNull()?.id.orEmpty()
+        category = item?.categoryId ?: "سایر"
+        occurredDateText = item?.occurredAt?.let {
+            val j = gregorianToJalali(Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Tehran")).toLocalDate())
+            "%04d-%02d-%02d".format(j.year, j.month, j.day)
+        } ?: "%04d-%02d-%02d".format(gregorianToJalali(tehranToday).year, gregorianToJalali(tehranToday).month, gregorianToJalali(tehranToday).day)
         error = null
         showEditor = true
     }
@@ -1422,6 +1443,8 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
                         Column(Modifier.weight(1f)) {
                             Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
                             Text(accountName, color = Muted, fontSize = 11.sp)
+                            Text(item.categoryId ?: "سایر", color = Blue, fontSize = 11.sp)
+                            Text(Instant.ofEpochMilli(item.occurredAt).atZone(ZoneId.of("Asia/Tehran")).toLocalDate().let { d -> val j = gregorianToJalali(d); "%04d/%02d/%02d".format(j.year,j.month,j.day) }, color = Muted, fontSize = 10.sp)
                             if (item.note.isNotBlank()) Text(item.note, color = Muted, fontSize = 11.sp)
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -1447,6 +1470,17 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
                 }
                 Text("حساب", color = Muted)
                 accounts.forEach { acc -> FilterChip(selected = accountId == acc.id, onClick = { accountId = acc.id }, label = { Text(acc.name) }) }
+                Text("دسته‌بندی", color = Muted)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    transactionCategories.chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { item ->
+                                FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item, fontSize = 10.sp) })
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(value = occurredDateText, onValueChange = { occurredDateText = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '/' } }, label = { Text("تاریخ تراکنش شمسی (سال-ماه-روز)") }, placeholder = { Text("۱۴۰۵-۱۰-۰۸") }, singleLine = true)
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, singleLine = true)
                 OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit) }, label = { Text("مبلغ به تومان") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("توضیحات") })
@@ -1455,15 +1489,17 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
         },
         confirmButton = { TextButton(onClick = {
             val value = amount.toLongOrNull()
+            val transactionDate = parseTransactionDate(occurredDateText)
             if (title.isBlank()) error = "عنوان تراکنش را وارد کن."
             else if (value == null || value <= 0) error = "مبلغ باید بیشتر از صفر باشد."
             else if (accountId.isBlank()) error = "یک حساب انتخاب کن."
+            else if (transactionDate == null) error = "تاریخ شمسی معتبر وارد کن."
             else scope.launch {
                 val old = editing
                 repository.saveTransaction(TransactionEntity(
                     id = old?.id ?: java.util.UUID.randomUUID().toString(),
-                    userId = old?.userId ?: userId, accountId = accountId, type = type, amountToman = value,
-                    title = title.trim(), note = note.trim(), occurredAt = old?.occurredAt ?: System.currentTimeMillis(),
+                    userId = old?.userId ?: userId, accountId = accountId, categoryId = category, type = type, amountToman = value,
+                    title = title.trim(), note = note.trim(), occurredAt = transactionDate.atStartOfDay(ZoneId.of("Asia/Tehran")).toInstant().toEpochMilli(),
                     sharedSpaceId = accounts.firstOrNull { it.id == accountId }?.sharedSpaceId
                 ))
                 showEditor = false
