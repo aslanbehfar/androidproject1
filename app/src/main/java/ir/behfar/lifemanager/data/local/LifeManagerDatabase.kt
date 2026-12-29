@@ -141,6 +141,9 @@ interface LifeManagerDao {
     @Query("SELECT * FROM tasks WHERE userId = :userId AND isDeleted = 0 ORDER BY dueAt")
     fun observeTasks(userId: String): Flow<List<TaskEntity>>
 
+    @Query("UPDATE tasks SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun markTaskDeleted(id: String, updatedAt: Long)
+
     @Query("SELECT * FROM sync_queue ORDER BY queuedAt LIMIT :limit")
     suspend fun getPendingOperations(limit: Int = 100): List<SyncOperationEntity>
 
@@ -236,6 +239,15 @@ class LifeManagerRepository(
         database.withTransaction {
             dao.upsertTask(task.copy(updatedAt = System.currentTimeMillis()))
             dao.enqueue(SyncOperationEntity("task", task.id, "upsert"))
+        }
+        SyncScheduler.enqueueNow(appContext)
+    }
+
+    suspend fun deleteTask(task: TaskEntity) {
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            dao.markTaskDeleted(task.id, now)
+            dao.enqueue(SyncOperationEntity("task", task.id, "upsert", queuedAt = now))
         }
         SyncScheduler.enqueueNow(appContext)
     }
