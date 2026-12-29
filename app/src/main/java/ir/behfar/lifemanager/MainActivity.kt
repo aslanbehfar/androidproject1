@@ -1094,7 +1094,7 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
         }
         Row(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(13.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(when { isVehicle -> "هزینه‌های ثبت‌شده خودرو"; isEvent -> "مناسبت‌های ثبت‌شده"; isHabit -> "عادت‌های انجام‌شده امروز"; isGoal -> "اهداف فعال"; else -> "ثبت‌های سلامت" }, color = Muted, fontSize = 11.sp)
+                Text(when { isVehicle -> "هزینه‌های ثبت‌شده خودرو"; isEvent -> "مناسبت‌های ثبت‌شده"; isHabit -> "عادت‌های تکمیل‌شده در دوره جاری"; isGoal -> "اهداف فعال"; else -> "ثبت‌های سلامت" }, color = Muted, fontSize = 11.sp)
                 Text(when { isVehicle -> "${totalCost.toLong()} تومان"; isHabit -> "${completedHabits} از ${records.size} عادت"; else -> "${records.size} مورد ثبت‌شده" }, color = Mint, fontWeight = FontWeight.Bold, fontSize = 19.sp)
             }
             Text("${records.size} رکورد", color = White, fontSize = 12.sp)
@@ -1191,7 +1191,7 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
             else if (value.isNotBlank() && (parsed == null || parsed < 0)) error = "مقدار عددی معتبر وارد کن."
             else if (isGoal && (parsedTarget == null || parsedTarget <= 0)) error = "مقدار هدف باید بیشتر از صفر باشد."
             else if (isGoal && (parsed ?: 0.0) > (parsedTarget ?: 0.0)) error = "پیشرفت فعلی نمی‌تواند از مقدار هدف بیشتر باشد."
-            else if (isHabit && value.isNotBlank() && (parsed == null || parsed <= 0)) error = "تعداد هدف باید بیشتر از صفر باشد."
+            else if (isHabit && (parsed == null || parsed <= 0)) error = "تعداد هدف باید بیشتر از صفر باشد."
             else if (eventAt == null) error = "تاریخ ثبت شمسی معتبر وارد کن."
             else if (reminder.isNotBlank() && reminderAt == null) error = "تاریخ یادآوری شمسی معتبر وارد کن."
             else scope.launch {
