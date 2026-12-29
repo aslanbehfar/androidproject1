@@ -11,6 +11,22 @@ create table if not exists public.family_invites (
   uses integer not null default 0 check (uses >= 0),
   created_at timestamptz not null default now()
 );
+
+create table if not exists public.finance_records (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  shared_space_id uuid references public.shared_spaces(id) on delete cascade,
+  record_type text not null check (record_type in ('budgets', 'debts', 'installments', 'savings')),
+  title text not null,
+  amount_toman bigint not null check (amount_toman >= 0),
+  details text not null default '',
+  due_at timestamptz,
+  paid_month_key text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz
+);
+
 alter table public.family_invites enable row level security;
 -- No direct client policies: invite codes are only returned by controlled RPCs.
 
@@ -36,7 +52,7 @@ do $$
 declare t text;
 begin
   foreach t in array array[
-    'categories','accounts','transactions','tasks','budgets','debts',
+    'categories','accounts','transactions','finance_records','tasks','budgets','debts',
     'habits','goals','vehicles','reminders','events'
   ] loop
     execute format('drop policy if exists "member_access" on public.%I', t);
@@ -156,6 +172,9 @@ begin
   where tr.account_id = a.id and a.shared_space_id = new_space
     and tr.owner_id = auth.uid() and tr.shared_space_id is null;
 
+  update public.finance_records set shared_space_id = new_space, updated_at = now()
+  where owner_id = auth.uid() and shared_space_id is null and deleted_at is null;
+
   invite := upper(substr(md5(gen_random_uuid()::text || clock_timestamp()::text), 1, 10));
   insert into public.family_invites(space_id, code, created_by, expires_at)
   values (new_space, invite, auth.uid(), now() + interval '14 days');
@@ -217,6 +236,9 @@ begin
   from public.accounts a
   where tr.account_id = a.id and a.shared_space_id = invite_row.space_id
     and tr.owner_id = auth.uid() and tr.shared_space_id is null;
+
+  update public.finance_records set shared_space_id = invite_row.space_id, updated_at = now()
+  where owner_id = auth.uid() and shared_space_id is null and deleted_at is null;
 
   update public.family_invites set uses = uses + 1 where id = invite_row.id;
   return invite_row.space_id;
