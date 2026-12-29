@@ -946,19 +946,32 @@ private fun FinanceMenuItem(title: String, subtitle: String, onClick: () -> Unit
 private fun AccountsScreen(userId: String, repository: LifeManagerRepository, onBack: () -> Unit) {
     val accounts by repository.observeAccounts(userId).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    var showAdd by remember { mutableStateOf(false) }
+    var showEditor by remember { mutableStateOf(false) }
+    var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
+    var detailsAccount by remember { mutableStateOf<AccountEntity?>(null) }
+    var deletingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var name by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("cash") }
     var balance by remember { mutableStateOf("0") }
     var note by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
+    fun openEditor(account: AccountEntity?) {
+        editingAccount = account
+        name = account?.name.orEmpty()
+        type = account?.accountType ?: "cash"
+        balance = (account?.openingBalanceToman ?: 0L).toString()
+        note = account?.note.orEmpty()
+        error = null
+        showEditor = true
+    }
+
     Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
             Text("حساب‌های من", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { showAdd = true; error = null }) { Icon(Icons.Rounded.AddCircle, "افزودن حساب", tint = Mint) }
+            IconButton(onClick = { openEditor(null) }) { Icon(Icons.Rounded.AddCircle, "افزودن حساب", tint = Mint) }
         }
         val total = accounts.sumOf { it.openingBalanceToman }
         Column(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(18.dp)).padding(18.dp)) {
@@ -969,23 +982,34 @@ private fun AccountsScreen(userId: String, repository: LifeManagerRepository, on
             Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Icon(Icons.Rounded.AccountBalanceWallet, null, tint = Muted, modifier = Modifier.size(48.dp))
                 Text("هنوز حسابی ثبت نکرده‌ای.", color = Muted)
-                Button(onClick = { showAdd = true }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("افزودن اولین حساب", color = Bg) }
+                Button(onClick = { openEditor(null) }, colors = ButtonDefaults.buttonColors(containerColor = Mint)) { Text("افزودن اولین حساب", color = Bg) }
             }
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(accounts.size) { index ->
                     val account = accounts[index]
-                    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp))
+                            .clickable { detailsAccount = account }.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(if (account.accountType == "bank") Icons.Rounded.AccountBalance else Icons.Rounded.Wallet, null, tint = Mint, modifier = Modifier.size(28.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(account.name, color = White, fontWeight = FontWeight.SemiBold)
                             Text(if (account.accountType == "bank") "حساب بانکی" else "نقدی", color = Muted, fontSize = 12.sp)
-                            if (account.note.isNotBlank()) Text(account.note, color = Muted, fontSize = 11.sp)
+                            if (account.note.isNotBlank()) Text(account.note, color = Muted, fontSize = 11.sp, maxLines = 1)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("\${account.openingBalanceToman} تومان", color = Mint, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { scope.launch { repository.deleteAccount(account) } }) { Text("حذف", color = Red) }
+                            Text("${account.openingBalanceToman} تومان", color = Mint, fontWeight = FontWeight.Bold)
+                            Row {
+                                IconButton(onClick = { openEditor(account) }) {
+                                    Icon(Icons.Rounded.Edit, "ویرایش حساب", tint = Blue)
+                                }
+                                IconButton(onClick = { deletingAccount = account }) {
+                                    Icon(Icons.Rounded.DeleteOutline, "حذف حساب", tint = Red)
+                                }
+                            }
                         }
                     }
                 }
@@ -993,10 +1017,10 @@ private fun AccountsScreen(userId: String, repository: LifeManagerRepository, on
         }
     }
 
-    if (showAdd) {
+    if (showEditor) {
         AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("افزودن حساب", color = White) },
+            onDismissRequest = { showEditor = false },
+            title = { Text(if (editingAccount == null) "افزودن حساب" else "ویرایش حساب", color = White) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام حساب") }, singleLine = true)
@@ -1016,12 +1040,54 @@ private fun AccountsScreen(userId: String, repository: LifeManagerRepository, on
                     if (name.isBlank()) error = "نام حساب را وارد کن."
                     else if (amount == null || amount < 0) error = "موجودی معتبر وارد کن."
                     else scope.launch {
-                        repository.saveAccount(AccountEntity(userId = userId, name = name.trim(), accountType = type, openingBalanceToman = amount, note = note.trim()))
-                        name = ""; balance = "0"; note = ""; type = "cash"; showAdd = false
+                        val existing = editingAccount
+                        val account = if (existing == null) {
+                            AccountEntity(userId = userId, name = name.trim(), accountType = type, openingBalanceToman = amount, note = note.trim())
+                        } else {
+                            existing.copy(name = name.trim(), accountType = type, openingBalanceToman = amount, note = note.trim())
+                        }
+                        repository.saveAccount(account)
+                        showEditor = false
                     }
-                }) { Text("ذخیره") }
+                }) { Text("ذخیره تغییرات") }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("انصراف") } },
+            dismissButton = { TextButton(onClick = { showEditor = false }) { Text("انصراف") } },
+            containerColor = Panel, titleContentColor = White, textContentColor = White
+        )
+    }
+
+    detailsAccount?.let { account ->
+        AlertDialog(
+            onDismissRequest = { detailsAccount = null },
+            title = { Text("جزئیات حساب", color = White) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(account.name, color = White, fontWeight = FontWeight.Bold)
+                    Text("نوع: ${if (account.accountType == "bank") "بانکی" else "نقدی"}", color = Muted)
+                    Text("موجودی اولیه: ${account.openingBalanceToman} تومان", color = Mint)
+                    if (account.note.isNotBlank()) Text("توضیحات: ${account.note}", color = Muted)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { detailsAccount = null; openEditor(account) }) { Text("ویرایش") }
+            },
+            dismissButton = { TextButton(onClick = { detailsAccount = null }) { Text("بستن") } },
+            containerColor = Panel, titleContentColor = White, textContentColor = White
+        )
+    }
+
+    deletingAccount?.let { account ->
+        AlertDialog(
+            onDismissRequest = { deletingAccount = null },
+            title = { Text("حذف حساب", color = White) },
+            text = { Text("آیا از حذف حساب «${account.name}» مطمئنی؟ این حساب از فهرست خارج می‌شود.", color = White) },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch { repository.deleteAccount(account) }
+                    deletingAccount = null
+                }) { Text("حذف", color = Red) }
+            },
+            dismissButton = { TextButton(onClick = { deletingAccount = null }) { Text("انصراف") } },
             containerColor = Panel, titleContentColor = White, textContentColor = White
         )
     }
