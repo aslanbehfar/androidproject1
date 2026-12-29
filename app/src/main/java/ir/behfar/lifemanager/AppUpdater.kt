@@ -52,7 +52,7 @@ private object AppUpdater {
             }
             val tag = json.optString("tag_name").removePrefix("v")
             val parts = tag.split(".")
-            val code = parts.getOrNull(2)?.toIntOrNull() ?: return@withContext null
+            val code = Regex("""versionCode=(\\d+)""").find(json.optString("body"))?.groupValues?.getOrNull(1)?.toIntOrNull() ?: return@withContext null
             val name = parts.take(3).joinToString(".")
             if (apkUrl.isNullOrBlank()) null else AppRelease(code, name, apkUrl)
         } finally {
@@ -114,7 +114,7 @@ internal fun AppUpdateCard() {
                         status = "در حال بررسی نسخه جدید..."
                         try {
                             val latest = AppUpdater.latest()
-                            val current = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
+                            val current = context.packageManager.getPackageInfo(context.packageName, 0).versionCode
                             if (latest == null) status = "هنوز نسخه‌ای در کانال انتشار ثبت نشده است."
                             else if (latest.versionCode <= current) status = "برنامه به‌روز است. نسخه فعلی: ${latest.versionName}"
                             else {
