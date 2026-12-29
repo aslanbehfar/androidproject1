@@ -111,14 +111,16 @@ data class LifestyleRecordEntity(
 
 @Entity(
     tableName = "daily_notes",
-    primaryKeys = ["userId", "dateKey"],
-    indices = [Index("dateKey")]
+    indices = [Index("userId"), Index("sharedSpaceId"), Index("dateKey"), Index("updatedAt")]
 )
 data class DailyNoteEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
     val userId: String,
+    val sharedSpaceId: String? = null,
     val dateKey: String,
     val content: String,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false
 )
 
 @Entity(
@@ -191,17 +193,32 @@ interface LifeManagerDao {
     @Upsert
     suspend fun upsertDailyNote(note: DailyNoteEntity)
 
-    @Query("SELECT * FROM daily_notes WHERE userId = :userId AND dateKey = :dateKey LIMIT 1")
-    suspend fun getDailyNote(userId: String, dateKey: String): DailyNoteEntity?
+    @Query("SELECT * FROM daily_notes WHERE id = :id LIMIT 1")
+    suspend fun getDailyNoteById(id: String): DailyNoteEntity?
+
+    @Query("UPDATE daily_notes SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun markDailyNoteDeleted(id: String, updatedAt: Long)
 
     @Upsert
     suspend fun upsertDailyNotes(items: List<DailyNoteEntity>)
 
-    @Query("SELECT * FROM daily_notes WHERE userId = :userId AND dateKey = :dateKey LIMIT 1")
-    fun observeDailyNote(userId: String, dateKey: String): Flow<DailyNoteEntity?>
+    @Query("""
+        SELECT * FROM daily_notes
+        WHERE dateKey = :dateKey AND (
+            (:spaceId IS NULL AND userId = :userId AND sharedSpaceId IS NULL)
+            OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)
+        )
+        ORDER BY updatedAt DESC LIMIT 1
+    """)
+    fun observeDailyNote(userId: String, dateKey: String, spaceId: String?): Flow<DailyNoteEntity?>
 
-    @Query("SELECT * FROM daily_notes WHERE userId = :userId ORDER BY dateKey")
-    fun observeDailyNotes(userId: String): Flow<List<DailyNoteEntity>>
+    @Query("""
+        SELECT * FROM daily_notes
+        WHERE (userId = :userId AND sharedSpaceId IS NULL)
+           OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)
+        ORDER BY dateKey
+    """)
+    fun observeDailyNotes(userId: String, spaceId: String?): Flow<List<DailyNoteEntity>>
 
     @Query("SELECT * FROM accounts WHERE id = :id LIMIT 1")
     suspend fun getAccountById(id: String): AccountEntity?
@@ -278,7 +295,7 @@ interface LifeManagerDao {
         FinanceRecordEntity::class,
         LifestyleRecordEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class LifeManagerDatabase : RoomDatabase() {
@@ -332,6 +349,36 @@ abstract class LifeManagerDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE daily_notes_new (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        userId TEXT NOT NULL,
+                        sharedSpaceId TEXT,
+                        dateKey TEXT NOT NULL,
+                        content TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        isDeleted INTEGER NOT NULL DEFAULT 0
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    INSERT INTO daily_notes_new (id, userId, sharedSpaceId, dateKey, content, updatedAt, isDeleted)
+                    SELECT lower(hex(randomblob(16))), userId, NULL, dateKey, content, updatedAt, 0
+                    FROM daily_notes
+                """.trimIndent())
+                db.execSQL("DROP TABLE daily_notes")
+                db.execSQL("ALTER TABLE daily_notes_new RENAME TO daily_notes")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_daily_notes_userId ON daily_notes(userId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_daily_notes_sharedSpaceId ON daily_notes(sharedSpaceId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_daily_notes_dateKey ON daily_notes(dateKey)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_daily_notes_updatedAt ON daily_notes(updatedAt)")
+                // Old versions queued personal notes and lifestyle records for cloud upload.
+                // Those records are private/local-only under the current privacy policy.
+                db.execSQL("DELETE FROM sync_queue WHERE entityType IN ('daily_note', 'lifestyle_record')")
+            }
+        }
+
         @Volatile
         private var INSTANCE: LifeManagerDatabase? = null
 
@@ -341,7 +388,7 @@ abstract class LifeManagerDatabase : RoomDatabase() {
                     context.applicationContext,
                     LifeManagerDatabase::class.java,
                     "lifemanager.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
             }
     }
 }
@@ -448,22 +495,13 @@ class LifeManagerRepository(
         SyncScheduler.enqueueNow(appContext)
     }
 
+    // Vehicle and health/lifestyle data are private and remain local-only.
     suspend fun saveLifestyleRecord(record: LifestyleRecordEntity) {
-        val updated = record.copy(updatedAt = System.currentTimeMillis())
-        database.withTransaction {
-            dao.upsertLifestyleRecord(updated)
-            dao.enqueue(SyncOperationEntity("lifestyle_record", updated.id, "upsert"))
-        }
-        SyncScheduler.enqueueNow(appContext)
+        dao.upsertLifestyleRecord(record.copy(updatedAt = System.currentTimeMillis()))
     }
 
     suspend fun deleteLifestyleRecord(record: LifestyleRecordEntity) {
-        val now = System.currentTimeMillis()
-        database.withTransaction {
-            dao.markLifestyleRecordDeleted(record.id, now)
-            dao.enqueue(SyncOperationEntity("lifestyle_record", record.id, "upsert", queuedAt = now))
-        }
-        SyncScheduler.enqueueNow(appContext)
+        dao.markLifestyleRecordDeleted(record.id, System.currentTimeMillis())
     }
 
     fun observeLifestyleRecords(userId: String, module: String) = dao.observeLifestyleRecords(userId, module)
@@ -472,12 +510,33 @@ class LifeManagerRepository(
         val updated = note.copy(updatedAt = System.currentTimeMillis())
         database.withTransaction {
             dao.upsertDailyNote(updated)
-            dao.enqueue(SyncOperationEntity("daily_note", updated.dateKey, "upsert"))
+            if (updated.sharedSpaceId != null) {
+                dao.enqueue(SyncOperationEntity("daily_note", updated.id, "upsert"))
+            } else {
+                // A personal note must never remain queued for remote upload.
+                dao.removeSyncedOperation("daily_note", updated.id)
+            }
         }
-        SyncScheduler.enqueueNow(appContext)
+        if (updated.sharedSpaceId != null) SyncScheduler.enqueueNow(appContext)
     }
-    fun observeDailyNote(userId: String, dateKey: String) = dao.observeDailyNote(userId, dateKey)
-    fun observeDailyNotes(userId: String) = dao.observeDailyNotes(userId)
+
+    suspend fun deleteDailyNote(note: DailyNoteEntity) {
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            dao.markDailyNoteDeleted(note.id, now)
+            if (note.sharedSpaceId != null) {
+                dao.enqueue(SyncOperationEntity("daily_note", note.id, "upsert", queuedAt = now))
+            } else {
+                dao.removeSyncedOperation("daily_note", note.id)
+            }
+        }
+        if (note.sharedSpaceId != null) SyncScheduler.enqueueNow(appContext)
+    }
+
+    fun observeDailyNote(userId: String, dateKey: String, spaceId: String? = null) =
+        dao.observeDailyNote(userId, dateKey, spaceId)
+    fun observeDailyNotes(userId: String, spaceId: String? = null) =
+        dao.observeDailyNotes(userId, spaceId)
 
     fun observeAccounts(userId: String, spaceId: String? = null) = dao.observeAccounts(userId, spaceId)
     fun observeTransactions(userId: String, spaceId: String? = null) = dao.observeTransactions(userId, spaceId)
