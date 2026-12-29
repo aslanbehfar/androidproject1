@@ -408,14 +408,13 @@ private fun Dashboard(
                 Text(accounts.size.toString().toPersianDigits(), color = Mint, fontWeight = FontWeight.Bold)
             }
         }
-        Text("دسترسی سریع", color = White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text("دسترسی", color = White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         val shortcuts = listOf(
             Triple("امور مالی", Icons.Rounded.Wallet, 1),
             Triple("مدیریت کارها", Icons.Rounded.TaskAlt, 2),
-            Triple("عادت‌ها", Icons.Rounded.TrackChanges, 4),
             Triple("خودرو", Icons.Rounded.DirectionsCar, 4),
-            Triple("قرارها", Icons.Rounded.Event, 4),
-            Triple("هدف‌ها", Icons.Rounded.EmojiEvents, 4)
+            Triple("اقساط", Icons.Rounded.Payments, 4),
+            Triple("سلامت", Icons.Rounded.Favorite, 4)
         )
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             shortcuts.chunked(3).forEach { group ->
