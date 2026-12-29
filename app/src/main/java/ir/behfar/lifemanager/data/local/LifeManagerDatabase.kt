@@ -401,7 +401,12 @@ class LifeManagerRepository(
     }
 
     suspend fun deleteTransaction(transaction: TransactionEntity) {
-        dao.markTransactionDeleted(transaction.id, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            dao.markTransactionDeleted(transaction.id, now)
+            dao.enqueue(SyncOperationEntity("transaction", transaction.id, "upsert", queuedAt = now))
+        }
+        SyncScheduler.enqueueNow(appContext)
     }
 
     fun observeFinanceRecords(userId: String, recordType: String, spaceId: String? = null) = dao.observeFinanceRecords(userId, recordType, spaceId)
