@@ -155,6 +155,12 @@ interface LifeManagerDao {
     @Query("SELECT * FROM finance_records WHERE id = :id LIMIT 1")
     suspend fun getFinanceRecordById(id: String): FinanceRecordEntity?
 
+    @Query("SELECT * FROM finance_records WHERE userId = :userId AND isDeleted = 0")
+    suspend fun getFinanceRecordsForUser(userId: String): List<FinanceRecordEntity>
+
+    @Query("UPDATE finance_records SET sharedSpaceId = :spaceId, updatedAt = :updatedAt WHERE userId = :userId AND isDeleted = 0")
+    suspend fun moveFinanceRecordsToFamily(userId: String, spaceId: String, updatedAt: Long)
+
     @Query("SELECT * FROM finance_records WHERE recordType = :recordType AND isDeleted = 0 AND (userId = :userId OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY updatedAt DESC")
     fun observeFinanceRecords(userId: String, recordType: String, spaceId: String?): Flow<List<FinanceRecordEntity>>
 
@@ -365,6 +371,17 @@ class LifeManagerRepository(
         database.withTransaction {
             dao.markFinanceRecordDeleted(record.id, now)
             dao.enqueue(SyncOperationEntity("finance_record", record.id, "upsert", queuedAt = now))
+        }
+        SyncScheduler.enqueueNow(appContext)
+    }
+
+    suspend fun moveFinanceRecordsToFamily(userId: String, spaceId: String) {
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            dao.moveFinanceRecordsToFamily(userId, spaceId, now)
+            dao.getFinanceRecordsForUser(userId).forEach { record ->
+                dao.enqueue(SyncOperationEntity("finance_record", record.id, "upsert", queuedAt = now))
+            }
         }
         SyncScheduler.enqueueNow(appContext)
     }
