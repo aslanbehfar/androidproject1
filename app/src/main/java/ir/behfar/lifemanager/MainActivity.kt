@@ -1216,7 +1216,7 @@ private fun TaskCalendarScreen(
                     onClick = { selectedDate = jalaliToGregorian(jalali.year,jalali.month,1).minusDays(1) },
                     modifier = Modifier.size(34.dp)
                 ) { Icon(Icons.Rounded.ChevronRight,null,tint=Mint) }
-                Text("\${monthNames[jalali.month-1]} \${jalali.year.toString().toPersianDigits()}",color=White,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                Text("${monthNames[jalali.month-1]} ${jalali.year.toString().toPersianDigits()}",color=White,fontWeight=FontWeight.Bold,fontSize=14.sp)
                 IconButton(
                     onClick = { selectedDate = jalaliToGregorian(jalali.year,jalali.month,1).plusMonths(1) },
                     modifier = Modifier.size(34.dp)
@@ -1266,7 +1266,7 @@ private fun TaskCalendarScreen(
                 Column(Modifier.weight(1f)) {
                     Text("یادداشت روز", color=White, fontWeight=FontWeight.Bold, fontSize=14.sp)
                     Text(
-                        "\${jalali.day.toString().toPersianDigits()} \${monthNames[jalali.month-1]} \${jalali.year.toString().toPersianDigits()}",
+                        "${jalali.day.toString().toPersianDigits()} ${monthNames[jalali.month-1]} ${jalali.year.toString().toPersianDigits()}",
                         color=Muted,
                         fontSize=10.sp
                     )
@@ -1391,7 +1391,7 @@ private fun TaskCalendarScreen(
         AlertDialog(
             onDismissRequest={deleting=null},
             title={Text("حذف کار",color=White)},
-            text={Text("«\${task.title}» حذف شود؟",color=White)},
+            text={Text("«${task.title}» حذف شود؟",color=White)},
             confirmButton={TextButton(onClick={scope.launch { repository.deleteTask(task) }; deleting=null}){Text("حذف",color=Red)}},
             dismissButton={TextButton(onClick={deleting=null}){Text("انصراف")}},
             containerColor=Panel
