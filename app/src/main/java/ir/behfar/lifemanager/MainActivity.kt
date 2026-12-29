@@ -49,6 +49,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 
 private val Bg = Color(0xFF0B1220)
 private val Panel = Color(0xFF151F32)
@@ -66,12 +71,11 @@ class MainActivity : ComponentActivity() {
         SyncScheduler.enqueueNow(this)
         setContent {
             val sessionStore = ir.behfar.lifemanager.data.local.SessionStore(this)
-            val savedSession = sessionStore.load()
             val database = LifeManagerDatabase.getInstance(this)
             val repository = LifeManagerRepository(database, this)
             LifeManagerApp(
                 repository = repository,
-                initialSession = savedSession,
+                initialSession = null,
                 persistSession = { session -> sessionStore.save(session) },
                 authenticate = { email, password, isSignUp, displayName ->
                     withContext(Dispatchers.IO) {
@@ -254,7 +258,6 @@ private fun AuthScreen(
     authenticate: suspend (String, String, Boolean, String) -> ArianetSession?,
     onAuthenticated: (ArianetSession) -> Unit
 ) {
-
     var mode by remember { mutableStateOf("ورود") }
     var name by remember { mutableStateOf("") }
     var identity by remember { mutableStateOf("") }
@@ -266,68 +269,118 @@ private fun AuthScreen(
     val scope = rememberCoroutineScope()
 
     Box(
-        Modifier.fillMaxSize().background(Bg).padding(24.dp),
+        Modifier.fillMaxSize().background(Bg).padding(horizontal = 20.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxWidth().widthIn(max = 440.dp)
+                .background(Panel, RoundedCornerShape(28.dp))
+                .padding(horizontal = 22.dp, vertical = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
-                Modifier.size(76.dp).background(Panel2, CircleShape),
+                Modifier.size(74.dp).background(Panel2, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.AutoAwesome, null, tint = Mint, modifier = Modifier.size(38.dp))
+                Icon(Icons.Rounded.AutoAwesome, null, tint = Mint, modifier = Modifier.size(37.dp))
             }
 
             Text("LifeManager", color = White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-            Text("مدیریت هوشمند زندگی و امور مالی", color = Muted)
+            Text(
+                if (mode == "ورود") "خوش برگشتی 👋" else "به خانواده LifeManager خوش آمدی",
+                color = Mint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "مدیریت هوشمند زندگی، کارها و امور مالی",
+                color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center
+            )
 
             Row(
-                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(4.dp)
+                Modifier.fillMaxWidth().background(Bg, RoundedCornerShape(15.dp)).padding(4.dp)
             ) {
                 listOf("ورود", "ثبت‌نام").forEach { option ->
                     Box(
                         Modifier.weight(1f)
-                            .background(if (mode == option) Panel2 else Color.Transparent, RoundedCornerShape(10.dp))
+                            .background(if (mode == option) Panel2 else Color.Transparent, RoundedCornerShape(11.dp))
                             .clickable {
                                 mode = option
                                 error = null
                                 info = null
-                            }.padding(12.dp),
+                            }.padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(option, color = if (mode == option) Mint else Muted, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            option,
+                            color = if (mode == option) Mint else Muted,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
 
             if (mode == "ثبت‌نام") {
                 OutlinedTextField(
-                    value = name, onValueChange = { name = it },
-                    label = { Text("نام نمایشی") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("نام نمایشی") },
+                    leadingIcon = { Icon(Icons.Rounded.PersonOutline, null, tint = Muted) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(15.dp)
                 )
             }
 
             OutlinedTextField(
-                value = identity, onValueChange = { identity = it },
-                label = { Text("ایمیل") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                value = identity,
+                onValueChange = { identity = it },
+                label = { Text("آدرس ایمیل") },
+                leadingIcon = { Icon(Icons.Rounded.Email, null, tint = Muted) },
+                modifier = Modifier.fillMaxWidth().semantics {
+                    contentType = ContentType.Username
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Next
+                ),
+                shape = RoundedCornerShape(15.dp)
             )
 
             OutlinedTextField(
-                value = password, onValueChange = { password = it },
-                label = { Text("رمز عبور") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("رمز عبور") },
+                leadingIcon = { Icon(Icons.Rounded.Lock, null, tint = Muted) },
+                modifier = Modifier.fillMaxWidth().semantics {
+                    contentType = ContentType.Password
+                },
+                singleLine = true,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done
+                ),
                 trailingIcon = {
                     IconButton(onClick = { showPassword = !showPassword }) {
-                        Icon(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, contentDescription = "نمایش رمز")
+                        Icon(
+                            if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (showPassword) "مخفی کردن رمز" else "نمایش رمز",
+                            tint = Muted
+                        )
                     }
-                }
+                },
+                shape = RoundedCornerShape(15.dp)
             )
 
-            error?.let { Text(it, color = Red, fontSize = 12.sp, textAlign = TextAlign.Center) }
-            info?.let { Text(it, color = Mint, fontSize = 12.sp, textAlign = TextAlign.Center) }
+            error?.let {
+                Text(it, color = Red, fontSize = 12.sp, textAlign = TextAlign.Center)
+            }
+            info?.let {
+                Text(it, color = Mint, fontSize = 12.sp, textAlign = TextAlign.Center)
+            }
 
             Button(
                 enabled = !busy,
@@ -344,7 +397,7 @@ private fun AuthScreen(
                         busy = true
                         scope.launch {
                             try {
-                                val result = authenticate(identity.trim(), password, mode == "ثبت‌نام", name)
+                                val result = authenticate(identity.trim(), password, mode == "ثبت‌نام", name.trim())
                                 if (result != null) onAuthenticated(result)
                                 else info = "حساب ساخته شد. اگر تأیید ایمیل فعال است، ایمیلت را تأیید کن و سپس وارد شو."
                             } catch (e: Exception) {
@@ -355,17 +408,29 @@ private fun AuthScreen(
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(14.dp)
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = RoundedCornerShape(15.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Mint,
+                    contentColor = Bg,
+                    disabledContainerColor = Mint.copy(alpha = 0.45f)
+                )
             ) {
                 if (busy) {
                     CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Bg, strokeWidth = 2.dp)
                 } else {
-                    Text(if (mode == "ورود") "ورود به حساب" else "ایجاد حساب", fontSize = 16.sp)
+                    Text(if (mode == "ورود") "ورود به حساب" else "ایجاد حساب کاربری", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
-            Text("ورود و ثبت‌نام با ایمیل از طریق سرور آریانت", color = Muted, fontSize = 12.sp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(Icons.Rounded.Security, null, tint = Mint, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("ورود امن با حساب آریانت", color = Muted, fontSize = 11.sp)
+            }
         }
     }
 }
