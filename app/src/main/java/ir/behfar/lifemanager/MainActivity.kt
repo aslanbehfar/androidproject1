@@ -762,7 +762,7 @@ private fun Dashboard(
                             items(accounts.size) { index ->
                                 val account = accounts[index]
                                 val balance = account.openingBalanceToman + transactions.filter { it.accountId == account.id }
-                                    .sumOf { if (it.type == "income") it.amountToman else -it.amountToman }
+                                    .sumOf { when (it.type) { "income", "transfer_in" -> it.amountToman; "expense", "transfer_out" -> -it.amountToman; else -> 0L } }
                                 Row(
                                     Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
