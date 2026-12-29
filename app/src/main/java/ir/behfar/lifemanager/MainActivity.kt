@@ -384,11 +384,12 @@ private fun Dashboard(
     val today = remember { LocalDate.now() }
     val jalali = remember(today) { gregorianToJalali(today) }
     val monthNames = listOf("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")
-    val monthStart = remember(jalali.year, jalali.month) { jalaliToGregorian(jalali.year, jalali.month, 1) }
-    val offset = (monthStart.dayOfWeek.value + 1) % 7
-    val isLeap = jalaliToGregorian(jalali.year + 1, 1, 1).toEpochDay() - jalaliToGregorian(jalali.year, 1, 1).toEpochDay() == 366L
-    val monthLength = when { jalali.month <= 6 -> 31; jalali.month <= 11 -> 30; isLeap -> 30; else -> 29 }
-    Column(modifier.fillMaxSize().background(Bg).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    val weekNames = listOf("دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه","شنبه","یکشنبه")
+    val weekday = weekNames[today.dayOfWeek.value - 1]
+    Column(
+        modifier.fillMaxSize().background(Bg).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("سلام، خوش آمدی 👋", color = Muted, fontSize = 12.sp)
@@ -420,28 +421,35 @@ private fun Dashboard(
             shortcuts.chunked(3).forEach { group ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     group.forEach { item ->
-                        Column(Modifier.weight(1f).height(66.dp).background(Panel, RoundedCornerShape(13.dp)).clickable { onNavigate(item.third) }.padding(7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Column(
+                            Modifier.weight(1f).height(66.dp).background(Panel, RoundedCornerShape(13.dp))
+                                .clickable { onNavigate(item.third) }.padding(7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
                             Icon(item.second, null, tint = Mint, modifier = Modifier.size(22.dp))
                             Text(item.first, color = White, fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 1)
                         }
                     }
+                    repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().weight(1f).background(Panel, RoundedCornerShape(16.dp)).padding(10.dp)) {
-            Text("تقویم شمسی", color = White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text("${jalali.day.toString().toPersianDigits()} ${monthNames[jalali.month-1]} ${jalali.year.toString().toPersianDigits()}", color = Mint, fontSize = 12.sp)
-            val weeks = listOf("ش","ی","د","س","چ","پ","ج")
-            Row(Modifier.fillMaxWidth()) { weeks.forEach { Text(it, Modifier.weight(1f), color = Muted, textAlign = TextAlign.Center, fontSize = 10.sp) } }
-            (List(offset) { 0 } + (1..monthLength).toList()).chunked(7).forEach { week ->
-                Row(Modifier.fillMaxWidth().weight(1f)) {
-                    week.forEach { day -> Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        if (day > 0) Text(day.toString().toPersianDigits(), color = if (day == jalali.day) Bg else White, fontSize = 11.sp,
-                            modifier = if (day == jalali.day) Modifier.background(Mint, CircleShape).padding(horizontal = 7.dp, vertical = 3.dp) else Modifier)
-                    } }
-                    repeat(7-week.size) { Spacer(Modifier.weight(1f)) }
-                }
+        Row(
+            Modifier.fillMaxWidth().weight(1f).background(Panel, RoundedCornerShape(16.dp))
+                .clickable { onNavigate(2) }.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("تقویم من", color = White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    "${weekday}، ${jalali.day.toString().toPersianDigits()} ${monthNames[jalali.month - 1]} ${jalali.year.toString().toPersianDigits()}",
+                    color = Mint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
+                )
+                Text("برای باز کردن تقویم و مدیریت کارهای روزانه لمس کن", color = Muted, fontSize = 10.sp)
             }
+            Icon(Icons.Rounded.CalendarMonth, null, tint = Mint, modifier = Modifier.size(30.dp))
+            Icon(Icons.Rounded.ChevronLeft, null, tint = Muted)
         }
     }
 }
