@@ -643,7 +643,7 @@ private fun TaskCalendarScreen(userId: String, category: String, repository: Lif
     val categoryTasks = tasks.filter { it.category == category && it.dueAt != null }
     val taskDates = categoryTasks.mapNotNull { runCatching { Instant.ofEpochMilli(it.dueAt!!).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull() }.toSet()
     val selectedTasks = categoryTasks.filter { it.dueAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() } == selectedDate }
-    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(16.dp)).padding(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick={ selectedDate=jalaliToGregorian(jalali.year,jalali.month,1).minusDays(1) }) { Icon(Icons.Rounded.ChevronRight,null,tint=Mint) }
