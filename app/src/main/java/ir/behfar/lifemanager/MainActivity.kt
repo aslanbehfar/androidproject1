@@ -790,7 +790,7 @@ private fun CalendarNotesScreen(userId: String, repository: LifeManagerRepositor
                     val previous = jalaliToGregorian(jalali.year, jalali.month, 1).minusDays(1)
                     selectedDate = previous
                 }) { Icon(Icons.Rounded.ChevronRight, "ماه قبل", tint = Mint) }
-                Text("${monthNames[jalali.month - 1]} ${jalali.year.toPersianDigits()}", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("${monthNames[jalali.month - 1]} ${jalali.year.toString().toPersianDigits()}", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 IconButton(onClick = {
                     selectedDate = jalaliToGregorian(jalali.year, jalali.month, 1).plusMonths(1)
                 }) { Icon(Icons.Rounded.ChevronLeft, "ماه بعد", tint = Mint) }
