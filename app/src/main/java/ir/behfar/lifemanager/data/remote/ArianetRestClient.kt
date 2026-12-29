@@ -3,21 +3,21 @@ package ir.behfar.lifemanager.data.remote
 import ir.behfar.lifemanager.data.local.AccountEntity
 import ir.behfar.lifemanager.data.local.TaskEntity
 import ir.behfar.lifemanager.data.local.TransactionEntity
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
-class ArianetHttpException(
-    val statusCode: Int,
-    message: String
-) : IOException(message)
+class ArianetHttpException(val statusCode: Int, message: String) : IOException(message)
 
-/** Authenticated PostgREST client. RLS remains the final authority for every row. */
+data class FamilyInfo(val id: String, val name: String, val role: String)
+
 class ArianetRestClient(
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -35,6 +35,143 @@ class ArianetRestClient(
     fun upsertTask(value: TaskEntity, session: ArianetSession) =
         upsert("tasks", taskJson(value), session)
 
+    fun upsertProfile(session: ArianetSession, displayName: String) {
+        val payload = JSONObject()
+            .put("id", session.userId)
+            .put("display_name", displayName.ifBlank { session.email?.substringBefore("@").orEmpty() })
+        upsert("profiles", payload, session)
+    }
+
+    fun createFamily(name: String, session: ArianetSession): FamilyInfo {
+        val result = rpc("create_family", JSONObject().put("p_name", name), session) as? JSONObject
+            ?: throw IOException("پاسخ ساخت خانواده معتبر نیست.")
+        return FamilyInfo(
+            id = result.getString("space_id"),
+            name = result.optString("family_name", name),
+            role = "owner"
+        ).also {
+            lastCreatedInviteCode = result.optString("invite_code").takeIf(String::isNotBlank)
+        }
+    }
+
+    @Volatile
+    var lastCreatedInviteCode: String? = null
+        private set
+
+    fun joinFamily(code: String, session: ArianetSession): String {
+        val result = rpc("join_family", JSONObject().put("p_code", code.trim()), session)
+        return result.toString().trim('"')
+    }
+
+    fun createFamilyInvite(spaceId: String, session: ArianetSession): String {
+        val result = rpc(
+            "create_family_invite",
+            JSONObject().put("p_space_id", spaceId).put("p_expires_in_days", 14),
+            session
+        )
+        return result.toString().trim('"')
+    }
+
+    fun getFamilies(session: ArianetSession): List<FamilyInfo> {
+        val result = rpc("get_my_families", JSONObject(), session) as? JSONArray
+            ?: return emptyList()
+        return (0 until result.length()).mapNotNull { index ->
+            val item = result.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.optString("space_id").takeIf(String::isNotBlank) ?: return@mapNotNull null
+            FamilyInfo(id, item.optString("family_name"), item.optString("member_role"))
+        }
+    }
+
+    fun pullAccounts(session: ArianetSession, spaceId: String?): List<AccountEntity> =
+        getRows("accounts", session, spaceId).let { rows ->
+            (0 until rows.length()).mapNotNull { i ->
+                val j = rows.optJSONObject(i) ?: return@mapNotNull null
+                AccountEntity(
+                    id = j.optString("id"),
+                    userId = j.optString("owner_id"),
+                    name = j.optString("name"),
+                    accountType = j.optString("account_type", "cash"),
+                    openingBalanceToman = j.optLong("opening_balance_toman"),
+                    currency = j.optString("currency", "TOMAN"),
+                    note = j.optString("note"),
+                    updatedAt = epoch(j.optString("updated_at")),
+                    isDeleted = !j.isNull("deleted_at"),
+                    sharedSpaceId = nullableString(j, "shared_space_id")
+                )
+            }
+        }
+
+    fun pullTransactions(session: ArianetSession, spaceId: String?): List<TransactionEntity> =
+        getRows("transactions", session, spaceId).let { rows ->
+            (0 until rows.length()).mapNotNull { i ->
+                val j = rows.optJSONObject(i) ?: return@mapNotNull null
+                TransactionEntity(
+                    id = j.optString("id"),
+                    userId = j.optString("owner_id"),
+                    accountId = j.optString("account_id"),
+                    categoryId = nullableString(j, "category_id"),
+                    type = j.optString("transaction_type"),
+                    amountToman = j.optLong("amount_toman"),
+                    title = j.optString("title"),
+                    note = j.optString("note"),
+                    occurredAt = epoch(j.optString("occurred_at")),
+                    updatedAt = epoch(j.optString("updated_at")),
+                    isDeleted = !j.isNull("deleted_at"),
+                    sharedSpaceId = nullableString(j, "shared_space_id")
+                )
+            }
+        }
+
+    fun pullTasks(session: ArianetSession, spaceId: String?): List<TaskEntity> =
+        getRows("tasks", session, spaceId).let { rows ->
+            (0 until rows.length()).mapNotNull { i ->
+                val j = rows.optJSONObject(i) ?: return@mapNotNull null
+                TaskEntity(
+                    id = j.optString("id"),
+                    userId = j.optString("owner_id"),
+                    title = j.optString("title"),
+                    description = j.optString("description"),
+                    category = j.optString("category", "personal"),
+                    priority = j.optString("priority", "normal"),
+                    status = j.optString("status", "pending"),
+                    assignedTo = nullableString(j, "assigned_to"),
+                    dueAt = nullableString(j, "due_at")?.let(::epoch),
+                    updatedAt = epoch(j.optString("updated_at")),
+                    isDeleted = !j.isNull("deleted_at"),
+                    sharedSpaceId = nullableString(j, "shared_space_id")
+                )
+            }
+        }
+
+    private fun getRows(table: String, session: ArianetSession, spaceId: String?): JSONArray {
+        val url = (ArianetConfig.BASE_URL + "/rest/v1/" + table).toHttpUrl().newBuilder()
+            .addQueryParameter("select", "*")
+            .addQueryParameter("deleted_at", "is.null")
+        if (spaceId.isNullOrBlank()) {
+            url.addQueryParameter("owner_id", "eq.${session.userId}")
+        } else {
+            url.addQueryParameter("or", "(owner_id.eq.${session.userId},shared_space_id.eq.$spaceId)")
+        }
+        val request = Request.Builder()
+            .url(url.build())
+            .header("apikey", ArianetConfig.ANON_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .get()
+            .build()
+        return executeJson(request) as? JSONArray ?: JSONArray()
+    }
+
+    private fun rpc(name: String, payload: JSONObject, session: ArianetSession): Any? {
+        val request = Request.Builder()
+            .url("${ArianetConfig.BASE_URL}/rest/v1/rpc/$name")
+            .header("apikey", ArianetConfig.ANON_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .header("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        return executeJson(request)
+    }
+
     private fun upsert(table: String, payload: JSONObject, session: ArianetSession) {
         val request = Request.Builder()
             .url("${ArianetConfig.BASE_URL}/rest/v1/$table?on_conflict=id")
@@ -44,27 +181,43 @@ class ArianetRestClient(
             .header("Prefer", "resolution=merge-duplicates,return=minimal")
             .post(payload.toString().toRequestBody(jsonType))
             .build()
+        execute(request)
+    }
 
+    private fun executeJson(request: Request): Any? {
+        val raw = execute(request)
+        if (raw.isBlank()) return null
+        return try {
+            when {
+                raw.startsWith("[") -> JSONArray(raw)
+                raw.startsWith("{") -> JSONObject(raw)
+                raw.startsWith("\"") -> raw.trim('"')
+                raw == "null" -> null
+                else -> raw
+            }
+        } catch (_: Exception) { raw }
+    }
+
+    private fun execute(request: Request): String {
         http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                val body = response.body?.string().orEmpty()
                 val message = try {
                     val json = JSONObject(body)
                     json.optString("message").ifBlank {
                         json.optString("hint").ifBlank { "خطای همگام‌سازی (${response.code})" }
                     }
-                } catch (_: Exception) {
-                    "خطای همگام‌سازی (${response.code})"
-                }
+                } catch (_: Exception) { "خطای همگام‌سازی (${response.code})" }
                 throw ArianetHttpException(response.code, message)
             }
+            return body
         }
     }
 
     private fun accountJson(value: AccountEntity) = JSONObject()
         .put("id", value.id)
         .put("owner_id", value.userId)
-        .put("shared_space_id", JSONObject.NULL)
+        .put("shared_space_id", value.sharedSpaceId ?: JSONObject.NULL)
         .put("name", value.name)
         .put("account_type", value.accountType)
         .put("opening_balance_toman", value.openingBalanceToman)
@@ -76,7 +229,7 @@ class ArianetRestClient(
     private fun transactionJson(value: TransactionEntity) = JSONObject()
         .put("id", value.id)
         .put("owner_id", value.userId)
-        .put("shared_space_id", JSONObject.NULL)
+        .put("shared_space_id", value.sharedSpaceId ?: JSONObject.NULL)
         .put("account_id", value.accountId)
         .put("category_id", value.categoryId ?: JSONObject.NULL)
         .put("transaction_type", value.type)
@@ -89,7 +242,7 @@ class ArianetRestClient(
     private fun taskJson(value: TaskEntity) = JSONObject()
         .put("id", value.id)
         .put("owner_id", value.userId)
-        .put("shared_space_id", JSONObject.NULL)
+        .put("shared_space_id", value.sharedSpaceId ?: JSONObject.NULL)
         .put("title", value.title)
         .put("description", value.description)
         .put("category", value.category)
@@ -98,6 +251,12 @@ class ArianetRestClient(
         .put("assigned_to", value.assignedTo ?: JSONObject.NULL)
         .put("due_at", value.dueAt?.let(::iso) ?: JSONObject.NULL)
         .put("deleted_at", if (value.isDeleted) isoNow() else JSONObject.NULL)
+
+    private fun nullableString(json: JSONObject, key: String): String? =
+        if (json.isNull(key)) null else json.optString(key).takeIf(String::isNotBlank)
+
+    private fun epoch(value: String): Long =
+        runCatching { Instant.parse(value).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
 
     private fun iso(epochMillis: Long): String = Instant.ofEpochMilli(epochMillis).toString()
     private fun isoNow(): String = Instant.now().toString()
