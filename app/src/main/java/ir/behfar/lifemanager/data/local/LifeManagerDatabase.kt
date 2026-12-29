@@ -88,6 +88,23 @@ data class FinanceRecordEntity(
     val isDeleted: Boolean = false
 )
 
+
+@Entity(tableName = "lifestyle_records", indices = [Index("userId"), Index("module"), Index("recordType"), Index("updatedAt")])
+data class LifestyleRecordEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val userId: String,
+    val module: String,
+    val recordType: String,
+    val title: String,
+    val value: Double? = null,
+    val unit: String = "",
+    val details: String = "",
+    val eventAt: Long = System.currentTimeMillis(),
+    val reminderAt: Long? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false
+)
+
 @Entity(
     tableName = "daily_notes",
     primaryKeys = ["userId", "dateKey"],
@@ -144,6 +161,15 @@ interface LifeManagerDao {
     suspend fun markTransactionDeleted(id: String, updatedAt: Long)
 
     @Upsert
+    suspend fun upsertLifestyleRecord(record: LifestyleRecordEntity)
+
+    @Query("SELECT * FROM lifestyle_records WHERE userId = :userId AND module = :module AND isDeleted = 0 ORDER BY eventAt DESC")
+    fun observeLifestyleRecords(userId: String, module: String): Flow<List<LifestyleRecordEntity>>
+
+    @Query("UPDATE lifestyle_records SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun markLifestyleRecordDeleted(id: String, updatedAt: Long)
+
+    @Upsert
     suspend fun upsertDailyNote(note: DailyNoteEntity)
 
     @Query("SELECT * FROM daily_notes WHERE userId = :userId AND dateKey = :dateKey LIMIT 1")
@@ -197,9 +223,10 @@ interface LifeManagerDao {
         TaskEntity::class,
         SyncOperationEntity::class,
         DailyNoteEntity::class,
-        FinanceRecordEntity::class
+        FinanceRecordEntity::class,
+        LifestyleRecordEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class LifeManagerDatabase : RoomDatabase() {
@@ -228,6 +255,17 @@ abstract class LifeManagerDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS lifestyle_records (id TEXT NOT NULL PRIMARY KEY, userId TEXT NOT NULL, module TEXT NOT NULL, recordType TEXT NOT NULL, title TEXT NOT NULL, value REAL, unit TEXT NOT NULL, details TEXT NOT NULL, eventAt INTEGER NOT NULL, reminderAt INTEGER, updatedAt INTEGER NOT NULL, isDeleted INTEGER NOT NULL)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_lifestyle_records_userId ON lifestyle_records(userId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_lifestyle_records_module ON lifestyle_records(module)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_lifestyle_records_recordType ON lifestyle_records(recordType)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_lifestyle_records_updatedAt ON lifestyle_records(updatedAt)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: LifeManagerDatabase? = null
 
@@ -237,7 +275,7 @@ abstract class LifeManagerDatabase : RoomDatabase() {
                     context.applicationContext,
                     LifeManagerDatabase::class.java,
                     "lifemanager.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
             }
     }
 }
@@ -314,6 +352,10 @@ class LifeManagerRepository(
         }
         SyncScheduler.enqueueNow(appContext)
     }
+
+    suspend fun saveLifestyleRecord(record: LifestyleRecordEntity) { dao.upsertLifestyleRecord(record.copy(updatedAt = System.currentTimeMillis())) }
+    suspend fun deleteLifestyleRecord(record: LifestyleRecordEntity) { dao.markLifestyleRecordDeleted(record.id, System.currentTimeMillis()) }
+    fun observeLifestyleRecords(userId: String, module: String) = dao.observeLifestyleRecords(userId, module)
 
     suspend fun saveDailyNote(note: DailyNoteEntity) { dao.upsertDailyNote(note.copy(updatedAt = System.currentTimeMillis())) }
     fun observeDailyNote(userId: String, dateKey: String) = dao.observeDailyNote(userId, dateKey)
