@@ -34,6 +34,8 @@ drop trigger if exists set_updated_at on public.finance_records;
 create trigger set_updated_at before update on public.finance_records
 for each row execute function public.set_updated_at();
 
+grant select, insert, update, delete on public.finance_records to authenticated;
+
 alter table public.family_invites enable row level security;
 drop policy if exists "members_insert_by_space_owner" on public.shared_space_members;
 -- No direct client policies: invite codes are only returned by controlled RPCs.
