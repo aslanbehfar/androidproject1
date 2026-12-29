@@ -136,9 +136,15 @@ fun LifeManagerApp(
     var showAccounts by remember { mutableStateOf(false) }
     var activeModule by remember { mutableStateOf("more") }
     var session by remember { mutableStateOf(initialSession) }
-    var familySpaceId by remember { mutableStateOf(familyStore.activeSpaceId()) }
-    var familyName by remember { mutableStateOf(familyStore.activeFamilyName().orEmpty()) }
+    var familySpaceId by remember { mutableStateOf<String?>(null) }
+    var familyName by remember { mutableStateOf("") }
     var showFamily by remember { mutableStateOf(false) }
+
+    LaunchedEffect(session?.userId) {
+        val userId = session?.userId
+        familySpaceId = userId?.let(familyStore::activeSpaceId)
+        familyName = userId?.let(familyStore::activeFamilyName).orEmpty()
+    }
 
     LaunchedEffect(initialSession?.refreshToken) {
         val token = initialSession?.refreshToken
@@ -237,7 +243,7 @@ fun LifeManagerApp(
                             onFamilyChanged = { id, name ->
                                 familySpaceId = id
                                 familyName = name
-                                if (id == null) familyStore.clearActiveFamily() else familyStore.setActiveFamily(id, name)
+                                if (id == null) familyStore.clearActiveFamily(session!!.userId) else familyStore.setActiveFamily(session!!.userId, id, name)
                                 SyncScheduler.enqueueNow(appContext)
                             }
                         )
