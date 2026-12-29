@@ -1445,7 +1445,7 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
                         Column(Modifier.weight(1f)) {
                             Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
                             Text(accountName, color = Muted, fontSize = 11.sp)
-                            Text(item.categoryId ?: "سایر", color = Blue, fontSize = 11.sp)
+                            Text(item.categoryName, color = Blue, fontSize = 11.sp)
                             Text(Instant.ofEpochMilli(item.occurredAt).atZone(ZoneId.of("Asia/Tehran")).toLocalDate().let { d -> val j = gregorianToJalali(d); "%04d/%02d/%02d".format(j.year,j.month,j.day) }, color = Muted, fontSize = 10.sp)
                             if (item.note.isNotBlank()) Text(item.note, color = Muted, fontSize = 11.sp)
                         }
@@ -1501,7 +1501,7 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
                 val old = editing
                 repository.saveTransaction(TransactionEntity(
                     id = old?.id ?: java.util.UUID.randomUUID().toString(),
-                    userId = old?.userId ?: userId, accountId = accountId, categoryId = category, type = type, amountToman = value,
+                    userId = old?.userId ?: userId, accountId = accountId, categoryId = old?.categoryId, categoryName = category, type = type, amountToman = value,
                     title = title.trim(), note = note.trim(), occurredAt = transactionDate.atStartOfDay(ZoneId.of("Asia/Tehran")).toInstant().toEpochMilli(),
                     sharedSpaceId = accounts.firstOrNull { it.id == accountId }?.sharedSpaceId
                 ))
