@@ -98,8 +98,7 @@ private val tabs = listOf(
     Tab("خانه", Icons.Rounded.Home),
     Tab("مالی", Icons.Rounded.AccountBalanceWallet),
     Tab("کارها", Icons.Rounded.CheckCircle),
-    Tab("گزارش", Icons.Rounded.BarChart),
-    Tab("بیشتر", Icons.Rounded.GridView)
+    Tab("گزارش", Icons.Rounded.BarChart)
 )
 
 @Composable
