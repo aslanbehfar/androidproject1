@@ -1496,6 +1496,9 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
     val heading = when(recordType) { "budgets" -> "بودجه ماهانه"; "debts" -> "بدهی و طلب"; "installments" -> "اقساط و وام"; else -> "پس‌انداز" }
     val amountLabel = when(recordType) { "budgets" -> "سقف بودجه (تومان)"; "debts" -> "مبلغ بدهی یا طلب (تومان)"; "installments" -> "مبلغ هر قسط (تومان)"; else -> "مبلغ پس‌انداز (تومان)" }
     val today = LocalDate.now(ZoneId.of("Asia/Tehran"))
+    // A payment is marked for the current Tehran calendar month only.
+    // Comparing month keys automatically resets the visible checkbox next month.
+    val currentPaidMonthKey = "%04d-%02d".format(today.year, today.monthValue)
     fun open(item: FinanceRecordEntity?) {
         editing = item
         title = item?.title.orEmpty()
@@ -1603,6 +1606,26 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
                                 )
                             }
                             if (item.details.isNotBlank()) Text(item.details, color = Muted, fontSize = 11.sp)
+                        }
+                        if (isInstallments) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Checkbox(
+                                    checked = item.paidMonthKey == currentPaidMonthKey,
+                                    onCheckedChange = { checked ->
+                                        scope.launch {
+                                            repository.saveFinanceRecord(
+                                                item.copy(paidMonthKey = if (checked) currentPaidMonthKey else null)
+                                            )
+                                        }
+                                    },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = Mint,
+                                        uncheckedColor = Muted,
+                                        checkmarkColor = Bg
+                                    )
+                                )
+                                Text("پرداخت این ماه", color = Muted, fontSize = 9.sp)
+                            }
                         }
                         IconButton(onClick = { open(item) }) { Icon(Icons.Rounded.Edit, "ویرایش", tint = Blue) }
                         IconButton(onClick = { deleting = item }) { Icon(Icons.Rounded.DeleteOutline, "حذف", tint = Red) }
