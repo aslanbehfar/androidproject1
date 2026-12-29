@@ -1186,7 +1186,8 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
             val eventDate = parseLifestyleJalaliDate(eventDateText)
             val reminderDate = reminder.takeIf { it.isNotBlank() }?.let(::parseLifestyleJalaliDate)
             val eventAt = eventDate?.atStartOfDay(ZoneId.of("Asia/Tehran"))?.toInstant()?.toEpochMilli()
-            val reminderAt = reminderDate?.atStartOfDay(ZoneId.of("Asia/Tehran"))?.toInstant()?.toEpochMilli()
+            // Date-only reminders are delivered at 09:00 Tehran time, not midnight.
+            val reminderAt = reminderDate?.atTime(9, 0)?.atZone(ZoneId.of("Asia/Tehran"))?.toInstant()?.toEpochMilli()
             if (title.isBlank()) error = "عنوان را وارد کن."
             else if (value.isNotBlank() && (parsed == null || parsed < 0)) error = "مقدار عددی معتبر وارد کن."
             else if (isGoal && (parsedTarget == null || parsedTarget <= 0)) error = "مقدار هدف باید بیشتر از صفر باشد."
@@ -1757,6 +1758,8 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
                         title = commonTitle, note = note.trim(), occurredAt = occurredAt, sharedSpaceId = sharedSpace
                     )
                     repository.saveTransfer(outgoing, incoming)
+                    // Remove the original single-leg transaction when converting it to a transfer.
+                    if (old != null) repository.deleteTransaction(old)
                 } else {
                     repository.saveTransaction(TransactionEntity(
                         id = old?.id ?: java.util.UUID.randomUUID().toString(),
@@ -1782,6 +1785,7 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
 @Composable
 private fun FinanceRecordsScreen(userId: String, repository: LifeManagerRepository, recordType: String, familySpaceId: String?, onBack: () -> Unit) {
     val records by repository.observeFinanceRecords(userId, recordType, familySpaceId).collectAsState(initial = emptyList())
+    val transactions by repository.observeTransactions(userId, familySpaceId).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<FinanceRecordEntity?>(null) }
@@ -1798,6 +1802,13 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
     // A payment is marked for the current Tehran calendar month only.
     // Comparing month keys automatically resets the visible checkbox next month.
     val currentPaidMonthKey = "%04d-%02d".format(today.year, today.monthValue)
+    val monthStart = today.withDayOfMonth(1).atStartOfDay(ZoneId.of("Asia/Tehran")).toInstant().toEpochMilli()
+    val nextMonthStart = today.withDayOfMonth(1).plusMonths(1).atStartOfDay(ZoneId.of("Asia/Tehran")).toInstant().toEpochMilli()
+    val currentMonthExpense = transactions.filter {
+        it.type == "expense" && it.occurredAt >= monthStart && it.occurredAt < nextMonthStart
+    }.sumOf { it.amountToman }
+    val totalBudget = records.sumOf { it.amountToman }
+    val budgetProgress = if (totalBudget > 0) (currentMonthExpense.toFloat() / totalBudget.toFloat()).coerceIn(0f, 1f) else 0f
     fun open(item: FinanceRecordEntity?) {
         editing = item
         title = item?.title.orEmpty()
@@ -1848,7 +1859,34 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
                 IconButton(onClick = { open(null) }) { Icon(Icons.Rounded.AddCircle, "افزودن", tint = Mint) }
             }
         }
-        if (records.isNotEmpty()) {
+        if (recordType == "budgets") {
+            Column(
+                Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(13.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("وضعیت بودجه این ماه", color = White, fontWeight = FontWeight.Bold)
+                Text("هزینه ثبت‌شده: ${currentMonthExpense} تومان", color = Muted, fontSize = 12.sp)
+                Text("مجموع سقف بودجه: ${totalBudget} تومان", color = Mint, fontSize = 12.sp)
+                if (totalBudget > 0) {
+                    LinearProgressIndicator(
+                        progress = { budgetProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = if (currentMonthExpense > totalBudget) Red else Mint,
+                        trackColor = Panel
+                    )
+                    val remaining = totalBudget - currentMonthExpense
+                    Text(
+                        if (remaining >= 0) "مانده بودجه: ${remaining} تومان"
+                        else "عبور از بودجه: ${kotlin.math.abs(remaining)} تومان",
+                        color = if (remaining >= 0) Mint else Red,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                } else {
+                    Text("برای مشاهده میزان مصرف، ابتدا سقف بودجه را ثبت کن.", color = Muted, fontSize = 11.sp)
+                }
+            }
+        } else if (records.isNotEmpty()) {
             Text(
                 if (isInstallments) "مجموع اقساط ثبت‌شده: ${records.sumOf { it.amountToman }} تومان"
                 else "جمع ثبت‌شده: ${records.sumOf { it.amountToman }} تومان",
@@ -2119,7 +2157,16 @@ private fun AccountsScreen(userId: String, repository: LifeManagerRepository, fa
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(account.name, color = White, fontWeight = FontWeight.Bold)
                     Text("نوع: ${if (account.accountType == "bank") "بانکی" else "نقدی"}", color = Muted)
-                    Text("موجودی اولیه: ${account.openingBalanceToman} تومان", color = Mint)
+                    val currentBalance = account.openingBalanceToman + transactions
+                        .filter { it.accountId == account.id }
+                        .sumOf { when (it.type) {
+                            "income", "transfer_in" -> it.amountToman
+                            "expense", "transfer_out" -> -it.amountToman
+                            else -> 0L
+                        } }
+                    Text("موجودی اولیه: ${account.openingBalanceToman} تومان", color = Muted)
+                    Text("موجودی فعلی: ${currentBalance} تومان", color = Mint, fontWeight = FontWeight.Bold)
+                    Text("تعداد تراکنش‌ها: ${transactions.count { it.accountId == account.id }}", color = Muted)
                     if (account.note.isNotBlank()) Text("توضیحات: ${account.note}", color = Muted)
                 }
             },
