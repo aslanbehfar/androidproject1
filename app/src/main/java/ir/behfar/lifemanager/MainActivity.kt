@@ -1067,7 +1067,8 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
             else scope.launch {
                 repository.saveFinanceRecord(FinanceRecordEntity(
                     id = editing?.id ?: java.util.UUID.randomUUID().toString(), userId = userId,
-                    recordType = recordType, title = title.trim(), amountToman = value, details = details.trim()
+                    recordType = recordType, title = title.trim(), amountToman = value, details = details.trim(),
+                    paidMonthKey = editing?.paidMonthKey
                 ))
                 showEditor = false
             }
