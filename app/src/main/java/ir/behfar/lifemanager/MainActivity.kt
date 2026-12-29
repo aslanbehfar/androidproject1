@@ -714,6 +714,7 @@ private fun Dashboard(
                 Text(accounts.size.toString().toPersianDigits(), color = Mint, fontWeight = FontWeight.Bold)
             }
         }
+        AppUpdateCard()
         Text("دسترسی", color = White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         val shortcuts = listOf(
             Triple("امور مالی", Icons.Rounded.Wallet, 1),
