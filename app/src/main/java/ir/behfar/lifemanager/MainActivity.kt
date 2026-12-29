@@ -1040,30 +1040,7 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
     var eventDateText by remember { mutableStateOf("") }
     var reminder by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    fun parseLifestyleJalaliDate(raw: String): LocalDate? {
-        val normalized = raw.map { ch ->
-            when (ch) {
-                in '۰'..'۹' -> ('0'.code + ch.code - '۰'.code).toChar()
-                in '٠'..'٩' -> ('0'.code + ch.code - '٠'.code).toChar()
-                else -> ch
-            }
-        }.joinToString("").replace('/', '-')
-        val parts = normalized.split('-')
-        if (parts.size != 3) return null
-        val year = parts[0].toIntOrNull() ?: return null
-        val month = parts[1].toIntOrNull() ?: return null
-        val day = parts[2].toIntOrNull() ?: return null
-        if (year !in 1300..1500 || month !in 1..12) return null
-        val isLeapJalali = jalaliToGregorian(year + 1, 1, 1).toEpochDay() - jalaliToGregorian(year, 1, 1).toEpochDay() == 366L
-        val maxDay = when {
-            month <= 6 -> 31
-            month <= 11 -> 30
-            isLeapJalali -> 30
-            else -> 29
-        }
-        if (day !in 1..maxDay) return null
-        return runCatching { jalaliToGregorian(year, month, day) }.getOrNull()
-    }
+    fun parseLifestyleJalaliDate(raw: String): LocalDate? = parseJalaliDateInput(raw)
     fun lifestyleJalaliText(timestamp: Long): String {
         val j = gregorianToJalali(Instant.ofEpochMilli(timestamp).atZone(ZoneId.of("Asia/Tehran")).toLocalDate())
         return "%04d-%02d-%02d".format(j.year, j.month, j.day)
@@ -1181,8 +1158,8 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
             }
         },
         confirmButton = { TextButton(onClick = {
-            val parsed = value.toDoubleOrNull()
-            val parsedTarget = targetValue.toDoubleOrNull()
+            val parsed = value.toEnglishDigits().toDoubleOrNull()
+            val parsedTarget = targetValue.toEnglishDigits().toDoubleOrNull()
             val eventDate = parseLifestyleJalaliDate(eventDateText)
             val reminderDate = reminder.takeIf { it.isNotBlank() }?.let(::parseLifestyleJalaliDate)
             val eventAt = eventDate?.atStartOfDay(ZoneId.of("Asia/Tehran"))?.toInstant()?.toEpochMilli()
@@ -1514,6 +1491,33 @@ private fun String.toPersianDigits(): String {
     return map { ch -> if (ch in '0'..'9') digits[ch - '0'] else ch }.joinToString("")
 }
 
+private fun String.toEnglishDigits(): String = map { ch ->
+    when (ch) {
+        in '۰'..'۹' -> ('0'.code + ch.code - '۰'.code).toChar()
+        in '٠'..'٩' -> ('0'.code + ch.code - '٠'.code).toChar()
+        else -> ch
+    }
+}.joinToString("")
+
+private fun parseJalaliDateInput(raw: String): LocalDate? {
+    val parts = raw.toEnglishDigits().replace('/', '-').split('-')
+    if (parts.size != 3) return null
+    val year = parts[0].toIntOrNull() ?: return null
+    val month = parts[1].toIntOrNull() ?: return null
+    val day = parts[2].toIntOrNull() ?: return null
+    if (year !in 1300..1500 || month !in 1..12) return null
+    val leap = jalaliToGregorian(year + 1, 1, 1).toEpochDay() -
+        jalaliToGregorian(year, 1, 1).toEpochDay() == 366L
+    val maxDay = when {
+        month <= 6 -> 31
+        month <= 11 -> 30
+        leap -> 30
+        else -> 29
+    }
+    if (day !in 1..maxDay) return null
+    return runCatching { jalaliToGregorian(year, month, day) }.getOrNull()
+}
+
 @Composable
 private fun FinanceScreen(userId: String, repository: LifeManagerRepository, familySpaceId: String?, onOpenAccounts: () -> Unit) {
     var active by remember { mutableStateOf<String?>(null) }
@@ -1565,18 +1569,7 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
     var error by remember { mutableStateOf<String?>(null) }
     val transactionCategories = listOf("خوراک و رستوران", "خرید و پوشاک", "مسکن و قبوض", "حمل‌ونقل", "خودرو", "درمان و سلامت", "تفریح", "آموزش", "حقوق و درآمد", "سایر")
     val tehranToday = LocalDate.now(ZoneId.of("Asia/Tehran"))
-    fun parseTransactionDate(raw: String): LocalDate? {
-        val normalized = raw.map { ch ->
-            when (ch) {
-                in '۰'..'۹' -> ('0'.code + ch.code - '۰'.code).toChar()
-                in '٠'..'٩' -> ('0'.code + ch.code - '٠'.code).toChar()
-                else -> ch
-            }
-        }.joinToString("").replace('/', '-')
-        val parts = normalized.split('-')
-        if (parts.size != 3) return null
-        return runCatching { jalaliToGregorian(parts[0].toInt(), parts[1].toInt(), parts[2].toInt()) }.getOrNull()
-    }
+    fun parseTransactionDate(raw: String): LocalDate? = parseJalaliDateInput(raw)
 
     fun openEditor(item: TransactionEntity?) {
         editing = item
@@ -1762,21 +1755,7 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
         error = null
         showEditor = true
     }
-    fun parseJalaliDate(raw: String): LocalDate? {
-        val normalized = raw.map { ch ->
-            when (ch) {
-                in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
-                in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
-                else -> ch
-            }
-        }.joinToString("").replace('/', '-')
-        val parts = normalized.split('-')
-        if (parts.size != 3) return null
-        val year = parts[0].toIntOrNull() ?: return null
-        val month = parts[1].toIntOrNull() ?: return null
-        val day = parts[2].toIntOrNull() ?: return null
-        return runCatching { jalaliToGregorian(year, month, day) }.getOrNull()
-    }
+    fun parseJalaliDate(raw: String): LocalDate? = parseJalaliDateInput(raw)
     fun jalaliLabel(date: LocalDate): String {
         val j = gregorianToJalali(date)
         return "${j.day.toString().toPersianDigits()} ${listOf("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")[j.month - 1]} ${j.year.toString().toPersianDigits()}"
