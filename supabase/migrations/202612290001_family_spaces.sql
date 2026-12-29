@@ -35,6 +35,7 @@ create trigger set_updated_at before update on public.finance_records
 for each row execute function public.set_updated_at();
 
 alter table public.family_invites enable row level security;
+drop policy if exists "members_insert_by_space_owner" on public.shared_space_members;
 -- No direct client policies: invite codes are only returned by controlled RPCs.
 
 create or replace function public.is_same_space_user(target_user uuid)
