@@ -1048,7 +1048,7 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
     }
     fun openEditor(item: LifestyleRecordEntity?) {
         editing = item
-        selectedType = item?.recordType ?: types.first()
+        selectedType = item?.recordType ?: selectedType
         title = item?.title.orEmpty()
         value = item?.value?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
         unit = item?.unit ?: if (isVehicle) "تومان" else if (isEvent) "" else if (isHabit) "بار" else if (isGoal) "واحد" else "کیلوگرم"
