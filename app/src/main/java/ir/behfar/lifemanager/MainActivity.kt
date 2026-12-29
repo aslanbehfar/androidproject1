@@ -7,6 +7,7 @@ import ir.behfar.lifemanager.data.remote.ArianetSession
 import ir.behfar.lifemanager.data.remote.SyncScheduler
 import ir.behfar.lifemanager.data.local.AccountEntity
 import ir.behfar.lifemanager.data.local.DailyNoteEntity
+import ir.behfar.lifemanager.data.local.TaskEntity
 import ir.behfar.lifemanager.data.local.LifeManagerDatabase
 import ir.behfar.lifemanager.data.local.LifeManagerRepository
 import androidx.compose.runtime.collectAsState
