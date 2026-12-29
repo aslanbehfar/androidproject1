@@ -1763,7 +1763,10 @@ private fun AccountsScreen(userId: String, repository: LifeManagerRepository, fa
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { openEditor(null) }) { Icon(Icons.Rounded.AddCircle, "افزودن حساب", tint = Mint) }
         }
-        val total = accounts.sumOf { it.openingBalanceToman } + transactions.sumOf { if (it.type == "income") it.amountToman else -it.amountToman }
+        // Ignore orphaned transactions whose account was deleted or is no longer visible.
+        val visibleAccountIds = accounts.map { it.id }.toSet()
+        val validTransactions = transactions.filter { it.accountId in visibleAccountIds }
+        val total = accounts.sumOf { it.openingBalanceToman } + validTransactions.sumOf { if (it.type == "income") it.amountToman else -it.amountToman }
         Column(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(18.dp)).padding(18.dp)) {
             Text("دارایی کل با احتساب درآمد و هزینه", color = Muted, fontSize = 13.sp)
             Text("$total تومان", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
