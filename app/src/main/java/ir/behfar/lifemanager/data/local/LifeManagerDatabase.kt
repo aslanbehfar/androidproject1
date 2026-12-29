@@ -88,7 +88,8 @@ data class FinanceRecordEntity(
     val dueAt: Long? = null,
     val paidMonthKey: String? = null,
     val updatedAt: Long = System.currentTimeMillis(),
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    val sharedSpaceId: String? = null
 )
 
 
@@ -154,14 +155,17 @@ interface LifeManagerDao {
     @Query("SELECT * FROM finance_records WHERE id = :id LIMIT 1")
     suspend fun getFinanceRecordById(id: String): FinanceRecordEntity?
 
-    @Query("SELECT * FROM finance_records WHERE userId = :userId AND recordType = :recordType AND isDeleted = 0 ORDER BY updatedAt DESC")
-    fun observeFinanceRecords(userId: String, recordType: String): Flow<List<FinanceRecordEntity>>
+    @Query("SELECT * FROM finance_records WHERE recordType = :recordType AND isDeleted = 0 AND (userId = :userId OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY updatedAt DESC")
+    fun observeFinanceRecords(userId: String, recordType: String, spaceId: String?): Flow<List<FinanceRecordEntity>>
 
     @Query("UPDATE finance_records SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
     suspend fun markFinanceRecordDeleted(id: String, updatedAt: Long)
 
     @Query("UPDATE transactions SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
     suspend fun markTransactionDeleted(id: String, updatedAt: Long)
+
+    @Upsert
+    suspend fun upsertFinanceRecords(items: List<FinanceRecordEntity>)
 
     @Upsert
     suspend fun upsertLifestyleRecord(record: LifestyleRecordEntity)
@@ -238,7 +242,7 @@ interface LifeManagerDao {
         FinanceRecordEntity::class,
         LifestyleRecordEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class LifeManagerDatabase : RoomDatabase() {
@@ -286,6 +290,12 @@ abstract class LifeManagerDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE finance_records ADD COLUMN sharedSpaceId TEXT")
+            }
+        }
+
         @Volatile
         private var INSTANCE: LifeManagerDatabase? = null
 
@@ -295,7 +305,7 @@ abstract class LifeManagerDatabase : RoomDatabase() {
                     context.applicationContext,
                     LifeManagerDatabase::class.java,
                     "lifemanager.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { INSTANCE = it }
             }
     }
 }
@@ -343,18 +353,27 @@ class LifeManagerRepository(
 
     suspend fun saveFinanceRecord(record: FinanceRecordEntity) {
         require(record.amountToman >= 0) { "Amount cannot be negative." }
-        dao.upsertFinanceRecord(record.copy(updatedAt = System.currentTimeMillis()))
+        database.withTransaction {
+            dao.upsertFinanceRecord(record.copy(updatedAt = System.currentTimeMillis()))
+            dao.enqueue(SyncOperationEntity("finance_record", record.id, "upsert"))
+        }
+        SyncScheduler.enqueueNow(appContext)
     }
 
     suspend fun deleteFinanceRecord(record: FinanceRecordEntity) {
-        dao.markFinanceRecordDeleted(record.id, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            dao.markFinanceRecordDeleted(record.id, now)
+            dao.enqueue(SyncOperationEntity("finance_record", record.id, "upsert", queuedAt = now))
+        }
+        SyncScheduler.enqueueNow(appContext)
     }
 
     suspend fun deleteTransaction(transaction: TransactionEntity) {
         dao.markTransactionDeleted(transaction.id, System.currentTimeMillis())
     }
 
-    fun observeFinanceRecords(userId: String, recordType: String) = dao.observeFinanceRecords(userId, recordType)
+    fun observeFinanceRecords(userId: String, recordType: String, spaceId: String? = null) = dao.observeFinanceRecords(userId, recordType, spaceId)
 
     suspend fun saveTask(task: TaskEntity) {
         database.withTransaction {
