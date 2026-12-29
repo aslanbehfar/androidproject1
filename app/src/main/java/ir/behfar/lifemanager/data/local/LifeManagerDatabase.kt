@@ -158,10 +158,10 @@ interface LifeManagerDao {
     @Query("SELECT * FROM finance_records WHERE userId = :userId AND isDeleted = 0")
     suspend fun getFinanceRecordsForUser(userId: String): List<FinanceRecordEntity>
 
-    @Query("UPDATE finance_records SET sharedSpaceId = :spaceId, updatedAt = :updatedAt WHERE userId = :userId AND isDeleted = 0")
+    @Query("UPDATE finance_records SET sharedSpaceId = :spaceId, updatedAt = :updatedAt WHERE userId = :userId AND sharedSpaceId IS NULL AND isDeleted = 0")
     suspend fun moveFinanceRecordsToFamily(userId: String, spaceId: String, updatedAt: Long)
 
-    @Query("SELECT * FROM finance_records WHERE recordType = :recordType AND isDeleted = 0 AND (userId = :userId OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM finance_records WHERE recordType = :recordType AND isDeleted = 0 AND ((userId = :userId AND sharedSpaceId IS NULL) OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY updatedAt DESC")
     fun observeFinanceRecords(userId: String, recordType: String, spaceId: String?): Flow<List<FinanceRecordEntity>>
 
     @Query("UPDATE finance_records SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
@@ -200,7 +200,7 @@ interface LifeManagerDao {
     @Query("SELECT * FROM accounts WHERE userId = :userId AND isDeleted = 0")
     suspend fun getAccountsForUser(userId: String): List<AccountEntity>
 
-    @Query("UPDATE accounts SET sharedSpaceId = :spaceId, updatedAt = :updatedAt WHERE userId = :userId AND isDeleted = 0")
+    @Query("UPDATE accounts SET sharedSpaceId = :spaceId, updatedAt = :updatedAt WHERE userId = :userId AND sharedSpaceId IS NULL AND isDeleted = 0")
     suspend fun moveAccountsToFamily(userId: String, spaceId: String, updatedAt: Long)
 
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
@@ -209,7 +209,7 @@ interface LifeManagerDao {
     @Query("SELECT * FROM transactions WHERE userId = :userId AND isDeleted = 0")
     suspend fun getTransactionsForUser(userId: String): List<TransactionEntity>
 
-    @Query("UPDATE transactions SET sharedSpaceId = :spaceId, updatedAt = :updatedAt WHERE userId = :userId AND isDeleted = 0")
+    @Query("UPDATE transactions SET sharedSpaceId = :spaceId, updatedAt = :updatedAt WHERE userId = :userId AND sharedSpaceId IS NULL AND isDeleted = 0")
     suspend fun moveTransactionsToFamily(userId: String, spaceId: String, updatedAt: Long)
 
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
@@ -218,16 +218,16 @@ interface LifeManagerDao {
     @Query("SELECT * FROM tasks WHERE userId = :userId AND category = 'shared' AND isDeleted = 0")
     suspend fun getSharedTasksForUser(userId: String): List<TaskEntity>
 
-    @Query("UPDATE tasks SET sharedSpaceId = :spaceId, updatedAt = :updatedAt WHERE userId = :userId AND category = 'shared' AND isDeleted = 0")
+    @Query("UPDATE tasks SET sharedSpaceId = :spaceId, updatedAt = :updatedAt WHERE userId = :userId AND category = 'shared' AND sharedSpaceId IS NULL AND isDeleted = 0")
     suspend fun moveSharedTasksToFamily(userId: String, spaceId: String, updatedAt: Long)
 
-    @Query("SELECT * FROM accounts WHERE isDeleted = 0 AND (userId = :userId OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY name")
+    @Query("SELECT * FROM accounts WHERE isDeleted = 0 AND ((userId = :userId AND sharedSpaceId IS NULL) OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY name")
     fun observeAccounts(userId: String, spaceId: String?): Flow<List<AccountEntity>>
 
-    @Query("SELECT * FROM transactions WHERE isDeleted = 0 AND (userId = :userId OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY occurredAt DESC")
+    @Query("SELECT * FROM transactions WHERE isDeleted = 0 AND ((userId = :userId AND sharedSpaceId IS NULL) OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY occurredAt DESC")
     fun observeTransactions(userId: String, spaceId: String?): Flow<List<TransactionEntity>>
 
-    @Query("SELECT * FROM tasks WHERE isDeleted = 0 AND (userId = :userId OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY dueAt")
+    @Query("SELECT * FROM tasks WHERE isDeleted = 0 AND ((userId = :userId AND sharedSpaceId IS NULL) OR (:spaceId IS NOT NULL AND sharedSpaceId = :spaceId)) ORDER BY dueAt")
     fun observeTasks(userId: String, spaceId: String?): Flow<List<TaskEntity>>
 
     @Upsert
