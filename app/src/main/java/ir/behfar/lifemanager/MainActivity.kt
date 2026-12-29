@@ -203,7 +203,9 @@ fun LifeManagerApp(
 
                         0 -> Dashboard(
                             modifier = Modifier.padding(padding),
-                            onNavigate = { selected = it }
+                            onNavigate = { selected = it },
+                            userId = session!!.userId,
+                            repository = repository
                         )
 
                         1 -> if (showAccounts) {
@@ -216,7 +218,7 @@ fun LifeManagerApp(
                             FinanceScreen(onOpenAccounts = { showAccounts = true })
                         }
 
-                        2 -> CalendarNotesScreen(
+                        2 -> TaskHubScreen(
                             userId = session!!.userId,
                             repository = repository
                         )
@@ -373,220 +375,72 @@ private fun AuthScreen(
 @Composable
 private fun Dashboard(
     modifier: Modifier = Modifier,
-    onNavigate: (Int) -> Unit
+    onNavigate: (Int) -> Unit,
+    userId: String,
+    repository: LifeManagerRepository
 ) {
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Bg)
-            .padding(horizontal = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(
-            top = 24.dp,
-            bottom = 28.dp
+    val accounts by repository.observeAccounts(userId).collectAsState(initial = emptyList())
+    val today = remember { LocalDate.now() }
+    val jalali = remember(today) { gregorianToJalali(today) }
+    val monthNames = listOf("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")
+    val monthStart = remember(jalali.year, jalali.month) { jalaliToGregorian(jalali.year, jalali.month, 1) }
+    val offset = (monthStart.dayOfWeek.value + 1) % 7
+    val isLeap = jalaliToGregorian(jalali.year + 1, 1, 1).toEpochDay() - jalaliToGregorian(jalali.year, 1, 1).toEpochDay() == 366L
+    val monthLength = when { jalali.month <= 6 -> 31; jalali.month <= 11 -> 30; isLeap -> 30; else -> 29 }
+    Column(modifier.fillMaxSize().background(Bg).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("سلام، خوش آمدی 👋", color = Muted, fontSize = 12.sp)
+                Text("داشبورد من", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            IconButton(onClick = { onNavigate(4) }) { Icon(Icons.Rounded.NotificationsNone, "اعلان‌ها", tint = White) }
+        }
+        Row(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(16.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Diamond, null, tint = Mint)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text("دارایی کل من", color = Muted, fontSize = 12.sp)
+                Text("${accounts.sumOf { it.openingBalanceToman }} تومان", color = White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("تعداد حساب‌ها", color = Muted, fontSize = 11.sp)
+                Text(accounts.size.toString().toPersianDigits(), color = Mint, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text("دسترسی سریع", color = White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        val shortcuts = listOf(
+            Triple("امور مالی", Icons.Rounded.Wallet, 1),
+            Triple("مدیریت کارها", Icons.Rounded.TaskAlt, 2),
+            Triple("عادت‌ها", Icons.Rounded.TrackChanges, 4),
+            Triple("خودرو", Icons.Rounded.DirectionsCar, 4),
+            Triple("قرارها", Icons.Rounded.Event, 4),
+            Triple("هدف‌ها", Icons.Rounded.EmojiEvents, 4)
         )
-    ) {
-
-        item {
-
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                Column {
-
-                    Text(
-                        "سلام، خوش آمدی 👋",
-                        color = Muted,
-                        fontSize = 13.sp
-                    )
-
-                    Text(
-                        "داشبورد من",
-                        color = White,
-                        fontSize = 25.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .background(Panel, CircleShape)
-                        .clickable { onNavigate(4) },
-                    contentAlignment = Alignment.Center
-                ) {
-
-                    Icon(
-                        Icons.Rounded.NotificationsNone,
-                        null,
-                        tint = White
-                    )
-                }
-            }
-        }
-
-        item {
-
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Panel2, RoundedCornerShape(22.dp))
-                    .padding(20.dp)
-            ) {
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-
-                    Icon(
-                        Icons.Rounded.Diamond,
-                        null,
-                        tint = Mint
-                    )
-
-                    Spacer(Modifier.width(8.dp))
-
-                    Text(
-                        "دارایی کل من",
-                        color = Muted,
-                        fontSize = 14.sp
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                Text(
-                    "۰ تومان",
-                    color = White,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    "مجموع موجودی واقعی تمام حساب‌ها",
-                    color = Muted,
-                    fontSize = 12.sp
-                )
-
-                Spacer(Modifier.height(16.dp))
-
-                HorizontalDivider(color = Color(0xFF33435C))
-
-                Spacer(Modifier.height(12.dp))
-
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-
-                    Metric(
-                        "درآمد این ماه",
-                        "۰ تومان",
-                        Mint
-                    )
-
-                    Metric(
-                        "هزینه این ماه",
-                        "۰ تومان",
-                        Red
-                    )
-                }
-            }
-        }
-
-        item {
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-
-                SmallStat(
-                    "کارهای باز",
-                    "۰",
-                    Icons.Rounded.Checklist,
-                    Modifier.weight(1f)
-                )
-
-                SmallStat(
-                    "تعداد حساب‌ها",
-                    "۰",
-                    Icons.Rounded.AccountBalance,
-                    Modifier.weight(1f)
-                )
-            }
-        }
-
-        item {
-
-            Text(
-                "دسترسی سریع",
-                color = White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        item {
-
-            val shortcuts = listOf(
-                Triple("امور مالی", Icons.Rounded.Wallet, 1),
-                Triple("کارها", Icons.Rounded.TaskAlt, 2),
-                Triple("عادت‌ها", Icons.Rounded.TrackChanges, 4),
-                Triple("خودرو", Icons.Rounded.DirectionsCar, 4),
-                Triple("قرارها", Icons.Rounded.Event, 4),
-                Triple("هدف‌ها", Icons.Rounded.EmojiEvents, 4)
-            )
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-
-                shortcuts.chunked(3).forEach { row ->
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-
-                        row.forEach { item ->
-
-                            ShortcutCard(
-                                title = item.first,
-                                icon = item.second,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    onNavigate(item.third)
-                                }
-                            )
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            shortcuts.chunked(3).forEach { group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    group.forEach { item ->
+                        Column(Modifier.weight(1f).height(66.dp).background(Panel, RoundedCornerShape(13.dp)).clickable { onNavigate(item.third) }.padding(7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Icon(item.second, null, tint = Mint, modifier = Modifier.size(22.dp))
+                            Text(item.first, color = White, fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 1)
                         }
                     }
                 }
             }
         }
-
-        item {
-
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Panel, RoundedCornerShape(18.dp))
-                    .padding(16.dp)
-            ) {
-
-                Text(
-                    "آخرین فعالیت‌ها",
-                    color = White,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                Text(
-                    "هنوز فعالیتی ثبت نشده است.",
-                    color = Muted,
-                    fontSize = 13.sp
-                )
+        Column(Modifier.fillMaxWidth().weight(1f).background(Panel, RoundedCornerShape(16.dp)).padding(10.dp)) {
+            Text("تقویم شمسی", color = White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("${jalali.day.toString().toPersianDigits()} ${monthNames[jalali.month-1]} ${jalali.year.toString().toPersianDigits()}", color = Mint, fontSize = 12.sp)
+            val weeks = listOf("ش","ی","د","س","چ","پ","ج")
+            Row(Modifier.fillMaxWidth()) { weeks.forEach { Text(it, Modifier.weight(1f), color = Muted, textAlign = TextAlign.Center, fontSize = 10.sp) } }
+            (List(offset) { 0 } + (1..monthLength).toList()).chunked(7).forEach { week ->
+                Row(Modifier.fillMaxWidth().weight(1f)) {
+                    week.forEach { day -> Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        if (day > 0) Text(day.toString().toPersianDigits(), color = if (day == jalali.day) Bg else White, fontSize = 11.sp,
+                            modifier = if (day == jalali.day) Modifier.background(Mint, CircleShape).padding(horizontal = 7.dp, vertical = 3.dp) else Modifier)
+                    } }
+                    repeat(7-week.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
@@ -751,115 +605,101 @@ private fun SectionScreen(
 
 
 @Composable
-private fun CalendarNotesScreen(userId: String, repository: LifeManagerRepository) {
-    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
-    var content by remember { mutableStateOf("") }
-    var savedMessage by remember { mutableStateOf<String?>(null) }
-    val dateKey = selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
-    val existing by repository.observeDailyNote(userId, dateKey).collectAsState(initial = null)
-    val allNotes by repository.observeDailyNotes(userId).collectAsState(initial = emptyList())
-    val scope = rememberCoroutineScope()
-    val jalali = remember(selectedDate) { gregorianToJalali(selectedDate) }
-    val monthNames = listOf("فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند")
-    val weekNames = listOf("ش", "ی", "د", "س", "چ", "پ", "ج")
-    val monthStart = remember(jalali.year, jalali.month) { jalaliToGregorian(jalali.year, jalali.month, 1) }
-    val offset = (monthStart.dayOfWeek.value + 1) % 7
-    val isLeap = jalaliToGregorian(jalali.year + 1, 1, 1).toEpochDay() -
-        jalaliToGregorian(jalali.year, 1, 1).toEpochDay() == 366L
-    val monthLength = when {
-        jalali.month <= 6 -> 31
-        jalali.month <= 11 -> 30
-        isLeap -> 30
-        else -> 29
-    }
-    val savedKeys = remember(allNotes) { allNotes.filter { it.content.isNotBlank() }.map { it.dateKey }.toSet() }
-
-    LaunchedEffect(existing?.dateKey, existing?.updatedAt) {
-        content = existing?.content.orEmpty()
-        savedMessage = null
-    }
-
-    Column(
-        Modifier.fillMaxSize().background(Bg).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text("تقویم و یادداشت‌های روزانه", color = White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                IconButton(onClick = {
-                    val previous = jalaliToGregorian(jalali.year, jalali.month, 1).minusDays(1)
-                    selectedDate = previous
-                }) { Icon(Icons.Rounded.ChevronRight, "ماه قبل", tint = Mint) }
-                Text("${monthNames[jalali.month - 1]} ${jalali.year.toString().toPersianDigits()}", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                IconButton(onClick = {
-                    selectedDate = jalaliToGregorian(jalali.year, jalali.month, 1).plusMonths(1)
-                }) { Icon(Icons.Rounded.ChevronLeft, "ماه بعد", tint = Mint) }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                weekNames.forEach { day ->
-                    Box(Modifier.weight(1f).height(30.dp), contentAlignment = Alignment.Center) {
-                        Text(day, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+private fun TaskHubScreen(userId: String, repository: LifeManagerRepository) {
+    var category by remember { mutableStateOf("personal") }
+    val categories = listOf(Triple("personal","کارهای شخصی",Icons.Rounded.Person), Triple("shared","کارهای مشترک",Icons.Rounded.Groups), Triple("company","کارهای شرکت",Icons.Rounded.Business))
+    Column(Modifier.fillMaxSize().background(Bg).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("مدیریت کارها", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        categories.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { item ->
+                    Column(Modifier.weight(1f).background(if(category==item.first) Panel2 else Panel, RoundedCornerShape(14.dp)).clickable { category=item.first }.padding(vertical=14.dp), horizontalAlignment=Alignment.CenterHorizontally) {
+                        Icon(item.third, null, tint=if(category==item.first) Mint else Muted, modifier=Modifier.size(25.dp))
+                        Text(item.second, color=White, fontSize=11.sp)
                     }
                 }
             }
-            val cells = List(offset) { null } + (1..monthLength).map { it }
-            cells.chunked(7).forEach { week ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        }
+        TaskCalendarScreen(userId, category, repository)
+    }
+}
+
+@Composable
+private fun TaskCalendarScreen(userId: String, category: String, repository: LifeManagerRepository) {
+    val tasks by repository.observeTasks(userId).collectAsState(initial = emptyList())
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var editing by remember { mutableStateOf<TaskEntity?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<TaskEntity?>(null) }
+    val scope = rememberCoroutineScope()
+    val jalali = remember(selectedDate) { gregorianToJalali(selectedDate) }
+    val monthNames = listOf("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")
+    val monthStart = remember(jalali.year,jalali.month) { jalaliToGregorian(jalali.year,jalali.month,1) }
+    val offset = (monthStart.dayOfWeek.value + 1) % 7
+    val leap = jalaliToGregorian(jalali.year+1,1,1).toEpochDay()-jalaliToGregorian(jalali.year,1,1).toEpochDay()==366L
+    val length = when { jalali.month<=6 -> 31; jalali.month<=11 -> 30; leap -> 30; else -> 29 }
+    val categoryTasks = tasks.filter { it.category == category && it.dueAt != null }
+    val taskDates = categoryTasks.mapNotNull { runCatching { Instant.ofEpochMilli(it.dueAt!!).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull() }.toSet()
+    val selectedTasks = categoryTasks.filter { it.dueAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() } == selectedDate }
+    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(16.dp)).padding(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                IconButton(onClick={ selectedDate=jalaliToGregorian(jalali.year,jalali.month,1).minusDays(1) }) { Icon(Icons.Rounded.ChevronRight,null,tint=Mint) }
+                Text("${monthNames[jalali.month-1]} ${jalali.year.toString().toPersianDigits()}",color=White,fontWeight=FontWeight.Bold)
+                IconButton(onClick={ selectedDate=jalaliToGregorian(jalali.year,jalali.month,1).plusMonths(1) }) { Icon(Icons.Rounded.ChevronLeft,null,tint=Mint) }
+            }
+            Row(Modifier.fillMaxWidth()) { listOf("ش","ی","د","س","چ","پ","ج").forEach { Text(it,Modifier.weight(1f),color=Muted,textAlign=TextAlign.Center,fontSize=11.sp) } }
+            (List(offset){0}+(1..length).toList()).chunked(7).forEach { week ->
+                Row(Modifier.fillMaxWidth()) {
                     week.forEach { day ->
-                        if (day == null) {
-                            Box(Modifier.weight(1f).height(42.dp))
-                        } else {
-                            val gregorianDay = jalaliToGregorian(jalali.year, jalali.month, day)
-                            val key = gregorianDay.format(DateTimeFormatter.ISO_LOCAL_DATE)
-                            val isSelected = gregorianDay == selectedDate
-                            val hasNote = key in savedKeys
-                            Column(
-                                Modifier.weight(1f).height(42.dp)
-                                    .background(if (isSelected) Mint.copy(alpha = 0.22f) else Color.Transparent, RoundedCornerShape(10.dp))
-                                    .clickable { selectedDate = gregorianDay },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(day.toString().toPersianDigits(), color = if (isSelected) Mint else White, fontSize = 14.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
-                                Box(Modifier.size(4.dp).background(if (hasNote) Mint else Color.Transparent, CircleShape))
+                        Box(Modifier.weight(1f).height(38.dp),contentAlignment=Alignment.Center) {
+                            if(day>0) {
+                                val date=jalaliToGregorian(jalali.year,jalali.month,day)
+                                val hasTask=date in taskDates
+                                Column(Modifier.fillMaxWidth().padding(1.dp).background(if(date==selectedDate) Mint.copy(alpha=.22f) else Color.Transparent,RoundedCornerShape(8.dp)).clickable { selectedDate=date },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                                    Text(day.toString().toPersianDigits(),color=if(date==selectedDate) Mint else White,fontSize=13.sp)
+                                    Box(Modifier.size(5.dp).background(if(hasTask) Color(0xFF35C879) else Color.Transparent,CircleShape))
+                                }
                             }
                         }
                     }
-                    repeat(7 - week.size) { Box(Modifier.weight(1f).height(42.dp)) }
+                    repeat(7-week.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).background(Mint, CircleShape))
-                Spacer(Modifier.width(6.dp))
-                Text("این روز یادداشت دارد", color = Muted, fontSize = 11.sp)
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { selectedDate = LocalDate.now() }) { Text("امروز", color = Mint) }
-            }
+            Text("نقطه سبز: در این روز کار ثبت شده است",color=Muted,fontSize=10.sp)
         }
-        Text(
-            "${jalali.day.toString().toPersianDigits()} ${monthNames[jalali.month - 1]} ${jalali.year.toString().toPersianDigits()}",
-            color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
-        )
-        OutlinedTextField(
-            value = content,
-            onValueChange = { content = it; savedMessage = null },
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            placeholder = { Text("یادداشت‌ها و کارهای این روز را بنویس…") },
-            minLines = 4,
-            maxLines = 8
-        )
-        savedMessage?.let { Text(it, color = Mint, fontSize = 12.sp) }
-        Button(onClick = {
-            scope.launch {
-                repository.saveDailyNote(DailyNoteEntity(userId = userId, dateKey = dateKey, content = content))
-                savedMessage = "یادداشت این روز ذخیره شد."
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Text("${jalali.day.toString().toPersianDigits()} ${monthNames[jalali.month-1]} ${jalali.year.toString().toPersianDigits()}",Modifier.weight(1f),color=White,fontWeight=FontWeight.SemiBold)
+            Button(onClick={ editing=null; title=""; description=""; showEditor=true }) { Icon(Icons.Rounded.Add,null); Text("افزودن کار") }
+        }
+        if(selectedTasks.isEmpty()) Text("برای این روز کاری ثبت نشده است.",color=Muted,fontSize=12.sp)
+        else LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)) {
+            items(selectedTasks.size) { index ->
+                val task=selectedTasks[index]
+                Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(12.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(task.title,color=White,fontWeight=FontWeight.SemiBold); if(task.description.isNotBlank()) Text(task.description,color=Muted,fontSize=11.sp) }
+                    IconButton(onClick={ editing=task; title=task.title; description=task.description; showEditor=true }) { Icon(Icons.Rounded.Edit,null,tint=Blue) }
+                    IconButton(onClick={ deleting=task }) { Icon(Icons.Rounded.DeleteOutline,null,tint=Red) }
+                }
             }
-        }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Rounded.Save, null)
-            Spacer(Modifier.width(8.dp))
-            Text("ذخیره یادداشت")
         }
     }
+    if(showEditor) AlertDialog(onDismissRequest={showEditor=false},title={Text(if(editing==null) "افزودن کار" else "ویرایش کار",color=White)},text={
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value=title,onValueChange={title=it},label={Text("عنوان کار")},singleLine=true)
+            OutlinedTextField(value=description,onValueChange={description=it},label={Text("توضیحات")})
+        }
+    },confirmButton={TextButton(onClick={
+        if(title.isNotBlank()) scope.launch {
+            val due=selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val old=editing
+            repository.saveTask(if(old==null) TaskEntity(userId=userId,title=title.trim(),description=description.trim(),category=category,dueAt=due) else old.copy(title=title.trim(),description=description.trim(),dueAt=due))
+            showEditor=false
+        }
+    }) { Text("ذخیره") }},dismissButton={TextButton(onClick={showEditor=false}){Text("انصراف")}},containerColor=Panel)
+    deleting?.let { task -> AlertDialog(onDismissRequest={deleting=null},title={Text("حذف کار",color=White)},text={Text("«${task.title}» حذف شود؟",color=White)},confirmButton={TextButton(onClick={scope.launch { repository.deleteTask(task) }; deleting=null}){Text("حذف",color=Red)}},dismissButton={TextButton(onClick={deleting=null}){Text("انصراف")}},containerColor=Panel) }
 }
 
 private data class JalaliDate(val year: Int, val month: Int, val day: Int)
