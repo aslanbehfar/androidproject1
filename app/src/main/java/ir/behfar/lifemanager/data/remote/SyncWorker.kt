@@ -76,7 +76,7 @@ class SyncWorker(
 
             // Pull family-shared and personal rows after pending local edits have been pushed.
             suspend fun pull(current: ArianetSession) {
-                val spaceId = FamilyStore(applicationContext).activeSpaceId()
+                val spaceId = FamilyStore(applicationContext).activeSpaceId(current.userId)
                 val accounts = remote.pullAccounts(current, spaceId)
                 val transactions = remote.pullTransactions(current, spaceId)
                 val tasks = remote.pullTasks(current, spaceId)
