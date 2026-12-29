@@ -112,6 +112,7 @@ fun LifeManagerApp(
 
     var selected by remember { mutableIntStateOf(0) }
     var showAccounts by remember { mutableStateOf(false) }
+    var activeModule by remember { mutableStateOf("more") }
     var session by remember { mutableStateOf(initialSession) }
 
     LaunchedEffect(initialSession?.refreshToken) {
@@ -207,7 +208,8 @@ fun LifeManagerApp(
                             modifier = Modifier.padding(padding),
                             onNavigate = { selected = it },
                             userId = session!!.userId,
-                            repository = repository
+                            repository = repository,
+                            onOpenModule = { module -> activeModule = module; selected = 4 }
                         )
 
                         1 -> if (showAccounts) {
@@ -234,18 +236,11 @@ fun LifeManagerApp(
                             )
                         )
 
-                        else -> SectionScreen(
-                            "امکانات LifeManager",
-                            listOf(
-                                "عادت‌ها",
-                                "مدیریت خودرو",
-                                "مناسبت‌ها و قرارها",
-                                "اهداف",
-                                "یادآوری‌ها",
-                                "دستیار سریع",
-                                "تنظیمات حساب"
-                            )
-                        )
+                        else -> when (activeModule) {
+                            "vehicle" -> LifestyleScreen(session!!.userId, repository, "vehicle", onBack = { selected = 0 })
+                            "health" -> LifestyleScreen(session!!.userId, repository, "health", onBack = { selected = 0 })
+                            else -> SectionScreen("امکانات LifeManager", listOf("عادت‌ها", "مناسبت‌ها و قرارها", "اهداف", "یادآوری‌ها", "دستیار سریع", "تنظیمات حساب"))
+                        }
                     }
                 }
             }
@@ -379,7 +374,8 @@ private fun Dashboard(
     modifier: Modifier = Modifier,
     onNavigate: (Int) -> Unit,
     userId: String,
-    repository: LifeManagerRepository
+    repository: LifeManagerRepository,
+    onOpenModule: (String) -> Unit
 ) {
     val accounts by repository.observeAccounts(userId).collectAsState(initial = emptyList())
     val transactions by repository.observeTransactions(userId).collectAsState(initial = emptyList())
@@ -437,6 +433,8 @@ private fun Dashboard(
                             Modifier.weight(1f).height(66.dp).background(Panel, RoundedCornerShape(13.dp))
                                 .clickable {
                                     if (item.first == "اقساط") showInstallmentsDialog = true
+                                    else if (item.first == "خودرو") onOpenModule("vehicle")
+                                    else if (item.first == "سلامت") onOpenModule("health")
                                     else onNavigate(item.third)
                                 }.padding(7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -656,6 +654,131 @@ private fun SmallStat(
             )
         }
     }
+}
+
+
+@Composable
+private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, module: String, onBack: () -> Unit) {
+    val records by repository.observeLifestyleRecords(userId, module).collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    val isVehicle = module == "vehicle"
+    val types = if (isVehicle) listOf("خودرو و مشخصات", "کارکرد کیلومتر", "سوخت‌گیری", "هزینه خودرو", "سرویس دوره‌ای", "تعمیرات", "بیمه و مدارک") else listOf("وزن و شاخص بدن", "ورزش و تمرین", "تغذیه و کالری", "آب مصرفی", "خواب", "دارو و مکمل", "آزمایش", "فشار خون و ضربان")
+    var selectedType by remember { mutableStateOf(types.first()) }
+    var showEditor by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<LifestyleRecordEntity?>(null) }
+    var deleting by remember { mutableStateOf<LifestyleRecordEntity?>(null) }
+    var title by remember { mutableStateOf("") }
+    var value by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf(if (isVehicle) "تومان" else "کیلوگرم") }
+    var details by remember { mutableStateOf("") }
+    var reminder by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun openEditor(item: LifestyleRecordEntity?) {
+        editing = item
+        selectedType = item?.recordType ?: types.first()
+        title = item?.title.orEmpty()
+        value = item?.value?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
+        unit = item?.unit ?: if (isVehicle) "تومان" else "کیلوگرم"
+        details = item?.details.orEmpty()
+        reminder = item?.reminderAt?.let { java.time.Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Tehran")).toLocalDate().toString() }.orEmpty()
+        error = null
+        showEditor = true
+    }
+    val costTypes = listOf("هزینه خودرو", "سوخت‌گیری", "تعمیرات", "سرویس دوره‌ای")
+    val totalCost = records.filter { it.recordType in costTypes }.sumOf { it.value ?: 0.0 }
+    Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 15.dp, vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
+            Column(Modifier.weight(1f)) {
+                Text(if (isVehicle) "مدیریت خودرو" else "سلامت من", color = White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text(if (isVehicle) "سوابق، هزینه‌ها و سرویس‌های خودرو" else "ثبت و پیگیری شاخص‌های سلامتی", color = Muted, fontSize = 11.sp)
+            }
+            IconButton(onClick = { openEditor(null) }) { Icon(Icons.Rounded.AddCircle, "افزودن", tint = Mint) }
+        }
+        Row(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(13.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (isVehicle) "هزینه‌های ثبت‌شده خودرو" else "ثبت‌های سلامت", color = Muted, fontSize = 11.sp)
+                Text(if (isVehicle) "\${totalCost.toLong()} تومان" else "\${records.size} مورد ثبت‌شده", color = Mint, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            }
+            Text("\${records.size} رکورد", color = White, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("دسته‌بندی‌ها", color = White, fontWeight = FontWeight.SemiBold)
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+            items(types.size) { i -> FilterChip(selected = selectedType == types[i], onClick = { selectedType = types[i] }, label = { Text(types[i], fontSize = 11.sp) }) }
+        }
+        val visible = records.filter { it.recordType == selectedType }
+        if (visible.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(if (isVehicle) Icons.Rounded.DirectionsCar else Icons.Rounded.FavoriteBorder, null, tint = Muted, modifier = Modifier.size(42.dp))
+                    Text("در این دسته هنوز اطلاعاتی ثبت نشده", color = Muted, fontSize = 12.sp)
+                    TextButton(onClick = { openEditor(null) }) { Text("ثبت اولین مورد") }
+                }
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                items(visible.size) { i ->
+                    val item = visible[i]
+                    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(13.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (isVehicle) Icons.Rounded.DirectionsCar else Icons.Rounded.MonitorHeart, null, tint = Mint, modifier = Modifier.size(25.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
+                            if (item.value != null) Text("\${item.value} \${item.unit}", color = Mint, fontSize = 12.sp)
+                            Text(java.time.Instant.ofEpochMilli(item.eventAt).atZone(ZoneId.of("Asia/Tehran")).toLocalDate().toString(), color = Muted, fontSize = 10.sp)
+                            if (item.details.isNotBlank()) Text(item.details, color = Muted, fontSize = 11.sp, maxLines = 2)
+                            if (item.reminderAt != null) Text("یادآوری: \${java.time.Instant.ofEpochMilli(item.reminderAt).atZone(ZoneId.of("Asia/Tehran")).toLocalDate()}", color = Blue, fontSize = 10.sp)
+                        }
+                        IconButton(onClick = { openEditor(item) }) { Icon(Icons.Rounded.Edit, "ویرایش", tint = Blue) }
+                        IconButton(onClick = { deleting = item }) { Icon(Icons.Rounded.DeleteOutline, "حذف", tint = Red) }
+                    }
+                }
+            }
+        }
+    }
+    if (showEditor) AlertDialog(
+        onDismissRequest = { showEditor = false },
+        title = { Text(if (editing == null) "ثبت اطلاعات" else "ویرایش اطلاعات", color = White) },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(max = 430.dp)) {
+                item {
+                    Text("نوع اطلاعات", color = Muted)
+                    types.forEach { type -> FilterChip(selected = selectedType == type, onClick = { selectedType = type }, label = { Text(type, fontSize = 11.sp) }) }
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(if (isVehicle) "عنوان / مدل / نام خودرو" else "عنوان / شرح") }, singleLine = true)
+                    OutlinedTextField(value = value, onValueChange = { value = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("مقدار عددی (اختیاری)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text("واحد (مثلاً تومان، کیلومتر، کیلوگرم)") }, singleLine = true)
+                    OutlinedTextField(value = details, onValueChange = { details = it }, label = { Text("توضیحات / مشخصات / نتیجه") }, minLines = 2)
+                    OutlinedTextField(value = reminder, onValueChange = { reminder = it }, label = { Text("تاریخ یادآوری (اختیاری، YYYY-MM-DD)") }, singleLine = true)
+                    error?.let { Text(it, color = Red, fontSize = 11.sp) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            val parsed = value.toDoubleOrNull()
+            val reminderAt = reminder.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it).atStartOfDay(ZoneId.of("Asia/Tehran")).toInstant().toEpochMilli() }.getOrNull() }
+            if (title.isBlank()) error = "عنوان را وارد کن."
+            else if (value.isNotBlank() && (parsed == null || parsed < 0)) error = "مقدار عددی معتبر وارد کن."
+            else if (reminder.isNotBlank() && reminderAt == null) error = "تاریخ یادآوری را به شکل YYYY-MM-DD وارد کن."
+            else scope.launch {
+                repository.saveLifestyleRecord(LifestyleRecordEntity(
+                    id = editing?.id ?: java.util.UUID.randomUUID().toString(), userId = userId,
+                    module = module, recordType = selectedType, title = title.trim(), value = parsed,
+                    unit = unit.trim(), details = details.trim(), eventAt = editing?.eventAt ?: System.currentTimeMillis(),
+                    reminderAt = reminderAt
+                ))
+                showEditor = false
+            }
+        }) { Text("ذخیره") } },
+        dismissButton = { TextButton(onClick = { showEditor = false }) { Text("انصراف") } },
+        containerColor = Panel
+    )
+    deleting?.let { item -> AlertDialog(
+        onDismissRequest = { deleting = null }, title = { Text("حذف رکورد", color = White) },
+        text = { Text("«\${item.title}» حذف شود؟", color = White) },
+        confirmButton = { TextButton(onClick = { scope.launch { repository.deleteLifestyleRecord(item) }; deleting = null }) { Text("حذف", color = Red) } },
+        dismissButton = { TextButton(onClick = { deleting = null }) { Text("انصراف") } }, containerColor = Panel
+    ) }
 }
 
 @Composable
