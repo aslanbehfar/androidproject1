@@ -23,14 +23,32 @@ create index if not exists idx_daily_notes_space on public.daily_notes(shared_sp
 alter table public.daily_notes enable row level security;
 drop policy if exists daily_notes_owner_access on public.daily_notes;
 drop policy if exists daily_notes_group_member_access on public.daily_notes;
-create policy daily_notes_group_member_access on public.daily_notes
-for all to authenticated
-using (shared_space_id is not null and public.is_space_member(shared_space_id))
+drop policy if exists daily_notes_group_select on public.daily_notes;
+drop policy if exists daily_notes_group_insert on public.daily_notes;
+drop policy if exists daily_notes_group_update on public.daily_notes;
+drop policy if exists daily_notes_group_delete on public.daily_notes;
+
+create policy daily_notes_group_select on public.daily_notes
+for select to authenticated
+using (shared_space_id is not null and public.is_space_member(shared_space_id));
+
+create policy daily_notes_group_insert on public.daily_notes
+for insert to authenticated
 with check (
   owner_id = auth.uid()
   and shared_space_id is not null
   and public.is_space_member(shared_space_id)
 );
+
+-- Any current group member may edit a shared note; the trigger below keeps its creator unchanged.
+create policy daily_notes_group_update on public.daily_notes
+for update to authenticated
+using (shared_space_id is not null and public.is_space_member(shared_space_id))
+with check (shared_space_id is not null and public.is_space_member(shared_space_id));
+
+create policy daily_notes_group_delete on public.daily_notes
+for delete to authenticated
+using (shared_space_id is not null and public.is_space_member(shared_space_id));
 
 create or replace function public.prevent_daily_note_owner_change()
 returns trigger
