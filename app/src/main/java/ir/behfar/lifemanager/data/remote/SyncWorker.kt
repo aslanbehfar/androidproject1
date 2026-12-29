@@ -49,13 +49,12 @@ class SyncWorker(
                                 val item = dao.getFinanceRecordById(operation.entityId)
                                 if (item != null) remote.upsertFinanceRecord(item, current)
                             }
-                            "lifestyle_record" -> {
-                                val item = dao.getLifestyleRecordById(operation.entityId)
-                                if (item != null) remote.upsertLifestyleRecord(item, current)
-                            }
                             "daily_note" -> {
-                                val item = dao.getDailyNote(current.userId, operation.entityId)
-                                if (item != null) remote.upsertDailyNote(item, current)
+                                val item = dao.getDailyNoteById(operation.entityId)
+                                // Only family-scoped notes are allowed onto the server.
+                                if (item != null && item.sharedSpaceId != null) {
+                                    remote.upsertDailyNote(item, current)
+                                }
                             }
                             else -> throw IllegalArgumentException("Unknown sync entity: ${operation.entityType}")
                         }
@@ -89,13 +88,11 @@ class SyncWorker(
                 val transactions = remote.pullTransactions(current, spaceId)
                 val tasks = remote.pullTasks(current, spaceId)
                 val financeRecords = remote.pullFinanceRecords(current, spaceId)
-                val lifestyleRecords = remote.pullLifestyleRecords(current)
-                val dailyNotes = remote.pullDailyNotes(current)
+                val dailyNotes = remote.pullSharedDailyNotes(current, spaceId)
                 dao.upsertAccounts(accounts)
                 dao.upsertTransactions(transactions)
                 dao.upsertTasks(tasks)
                 dao.upsertFinanceRecords(financeRecords)
-                dao.upsertLifestyleRecords(lifestyleRecords)
                 dao.upsertDailyNotes(dailyNotes)
             }
 
