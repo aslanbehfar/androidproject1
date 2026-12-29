@@ -197,6 +197,7 @@ class ArianetRestClient(
                     accountId = j.optString("account_id"),
                     categoryId = nullableString(j, "category_id"),
                     categoryName = j.optString("category_name", "سایر"),
+                    transferGroupId = nullableString(j, "transfer_group_id"),
                     type = j.optString("transaction_type"),
                     amountToman = j.optLong("amount_toman"),
                     title = j.optString("title"),
@@ -354,6 +355,7 @@ class ArianetRestClient(
         .put("account_id", value.accountId)
         .put("category_id", value.categoryId ?: JSONObject.NULL)
         .put("category_name", value.categoryName)
+        .put("transfer_group_id", value.transferGroupId ?: JSONObject.NULL)
         .put("transaction_type", value.type)
         .put("amount_toman", value.amountToman)
         .put("title", value.title)
