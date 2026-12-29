@@ -181,8 +181,9 @@ class ArianetRestClient(
 
         if (spaceId.isNullOrBlank()) {
             url.addQueryParameter("owner_id", "eq.${session.userId}")
+            url.addQueryParameter("shared_space_id", "is.null")
         } else {
-            url.addQueryParameter("or", "(owner_id.eq.${session.userId},shared_space_id.eq.$spaceId)")
+            url.addQueryParameter("or", "(and(owner_id.eq.${session.userId},shared_space_id.is.null),shared_space_id.eq.$spaceId)")
         }
         val request = Request.Builder()
             .url(url.build())
