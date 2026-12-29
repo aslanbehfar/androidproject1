@@ -232,57 +232,25 @@ fun LifeManagerApp(
                         }
                     }
                 ) { padding ->
-
-                    if (showFamily) {
-                        FamilyScreen(
-                            session = session!!,
-                            repository = repository,
-                            activeSpaceId = familySpaceId,
-                            activeFamilyName = familyName,
-                            onBack = { showFamily = false },
-                            onFamilyChanged = { id, name ->
-                                familySpaceId = id
-                                familyName = name
-                                if (id == null) familyStore.clearActiveFamily(session!!.userId) else familyStore.setActiveFamily(session!!.userId, id, name)
-                                SyncScheduler.enqueueNow(appContext)
-                            }
-                        )
-                    } else when (selected) {
-
-                        0 -> Dashboard(
-                            modifier = Modifier.padding(padding),
-                            onNavigate = { selected = it },
-                            userId = session!!.userId,
-                            repository = repository,
-                            familySpaceId = familySpaceId,
-                            onOpenFamily = { showFamily = true },
-                            onOpenModule = { module -> activeModule = module; selected = 4 }
-                        )
-
-                        1 -> if (showAccounts) {
-                            AccountsScreen(
-                                userId = session!!.userId,
+                    // Apply Scaffold's safe content insets to every destination so screens
+                    // never render underneath the status bar or bottom navigation bar.
+                    Box(Modifier.fillMaxSize().padding(padding)) {
+                        if (showFamily) {
+                            FamilyScreen(
+                                session = session!!,
                                 repository = repository,
-                                familySpaceId = familySpaceId,
-                                onBack = { showAccounts = false }
+                                activeSpaceId = familySpaceId,
+                                activeFamilyName = familyName,
+                                onBack = { showFamily = false },
+                                onFamilyChanged = { id, name ->
+                                    familySpaceId = id
+                                    familyName = name
+                                    if (id == null) familyStore.clearActiveFamily(session!!.userId) else familyStore.setActiveFamily(session!!.userId, id, name)
+                                    SyncScheduler.enqueueNow(appContext)
+                                }
                             )
-                        } else {
-                            FinanceScreen(userId = session!!.userId, repository = repository, familySpaceId = familySpaceId, onOpenAccounts = { showAccounts = true })
-                        }
-
-                        2 -> TaskHubScreen(
-                            userId = session!!.userId,
-                            repository = repository,
-                            familySpaceId = familySpaceId
-                        )
-
-                        3 -> ReportsScreen(userId = session!!.userId, repository = repository, familySpaceId = familySpaceId)
-
-                        else -> when (activeModule) {
-                            "vehicle" -> LifestyleScreen(session!!.userId, repository, "vehicle", onBack = { selected = 0 })
-                            "health" -> LifestyleScreen(session!!.userId, repository, "health", onBack = { selected = 0 })
-                            "installments" -> FinanceRecordsScreen(session!!.userId, repository, "installments", familySpaceId) { selected = 0 }
-                            else -> Dashboard(
+                        } else when (selected) {
+                            0 -> Dashboard(
                                 modifier = Modifier,
                                 onNavigate = { selected = it },
                                 userId = session!!.userId,
@@ -291,6 +259,36 @@ fun LifeManagerApp(
                                 onOpenFamily = { showFamily = true },
                                 onOpenModule = { module -> activeModule = module; selected = 4 }
                             )
+                            1 -> if (showAccounts) {
+                                AccountsScreen(
+                                    userId = session!!.userId,
+                                    repository = repository,
+                                    familySpaceId = familySpaceId,
+                                    onBack = { showAccounts = false }
+                                )
+                            } else {
+                                FinanceScreen(userId = session!!.userId, repository = repository, familySpaceId = familySpaceId, onOpenAccounts = { showAccounts = true })
+                            }
+                            2 -> TaskHubScreen(
+                                userId = session!!.userId,
+                                repository = repository,
+                                familySpaceId = familySpaceId
+                            )
+                            3 -> ReportsScreen(userId = session!!.userId, repository = repository, familySpaceId = familySpaceId)
+                            else -> when (activeModule) {
+                                "vehicle" -> LifestyleScreen(session!!.userId, repository, "vehicle", onBack = { selected = 0 })
+                                "health" -> LifestyleScreen(session!!.userId, repository, "health", onBack = { selected = 0 })
+                                "installments" -> FinanceRecordsScreen(session!!.userId, repository, "installments", familySpaceId) { selected = 0 }
+                                else -> Dashboard(
+                                    modifier = Modifier,
+                                    onNavigate = { selected = it },
+                                    userId = session!!.userId,
+                                    repository = repository,
+                                    familySpaceId = familySpaceId,
+                                    onOpenFamily = { showFamily = true },
+                                    onOpenModule = { module -> activeModule = module; selected = 4 }
+                                )
+                            }
                         }
                     }
                 }
@@ -1671,7 +1669,7 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
         if (records.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    if (isInstallments) "هنوز قسطی ثبت نکرده‌ای. از دکمه افزودن در پایین صفحه استفاده کن."
+                    if (isInstallments) "هنوز قسطی ثبت نکرده‌ای. برای ثبت قسط جدید، دکمه افزودن قسط را بالای صفحه بزن."
                     else "هنوز موردی ثبت نشده است.",
                     color = Muted, textAlign = TextAlign.Center
                 )
