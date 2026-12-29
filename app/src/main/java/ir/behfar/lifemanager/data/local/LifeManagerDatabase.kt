@@ -197,8 +197,20 @@ interface LifeManagerDao {
     @Query("UPDATE accounts SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
     suspend fun markAccountDeleted(id: String, updatedAt: Long)
 
+    @Query("SELECT * FROM accounts WHERE userId = :userId AND isDeleted = 0")
+    suspend fun getAccountsForUser(userId: String): List<AccountEntity>
+
+    @Query("UPDATE accounts SET sharedSpaceId = :spaceId, updatedAt = :updatedAt WHERE userId = :userId AND isDeleted = 0")
+    suspend fun moveAccountsToFamily(userId: String, spaceId: String, updatedAt: Long)
+
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun getTransactionById(id: String): TransactionEntity?
+
+    @Query("SELECT * FROM transactions WHERE userId = :userId AND isDeleted = 0")
+    suspend fun getTransactionsForUser(userId: String): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET sharedSpaceId = :spaceId, updatedAt = :updatedAt WHERE userId = :userId AND isDeleted = 0")
+    suspend fun moveTransactionsToFamily(userId: String, spaceId: String, updatedAt: Long)
 
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
     suspend fun getTaskById(id: String): TaskEntity?
@@ -375,13 +387,15 @@ class LifeManagerRepository(
         SyncScheduler.enqueueNow(appContext)
     }
 
-    suspend fun moveFinanceRecordsToFamily(userId: String, spaceId: String) {
+    suspend fun moveFinancialDataToFamily(userId: String, spaceId: String) {
         val now = System.currentTimeMillis()
         database.withTransaction {
+            dao.moveAccountsToFamily(userId, spaceId, now)
+            dao.moveTransactionsToFamily(userId, spaceId, now)
             dao.moveFinanceRecordsToFamily(userId, spaceId, now)
-            dao.getFinanceRecordsForUser(userId).forEach { record ->
-                dao.enqueue(SyncOperationEntity("finance_record", record.id, "upsert", queuedAt = now))
-            }
+            dao.getAccountsForUser(userId).forEach { dao.enqueue(SyncOperationEntity("account", it.id, "upsert", queuedAt = now)) }
+            dao.getTransactionsForUser(userId).forEach { dao.enqueue(SyncOperationEntity("transaction", it.id, "upsert", queuedAt = now)) }
+            dao.getFinanceRecordsForUser(userId).forEach { dao.enqueue(SyncOperationEntity("finance_record", it.id, "upsert", queuedAt = now)) }
         }
         SyncScheduler.enqueueNow(appContext)
     }
