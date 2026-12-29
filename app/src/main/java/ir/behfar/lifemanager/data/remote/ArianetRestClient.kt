@@ -178,7 +178,7 @@ class ArianetRestClient(
     private fun getRows(table: String, session: ArianetSession, spaceId: String?): JSONArray {
         val url = (ArianetConfig.BASE_URL + "/rest/v1/" + table).toHttpUrl().newBuilder()
             .addQueryParameter("select", "*")
-            .addQueryParameter("deleted_at", "is.null")
+
         if (spaceId.isNullOrBlank()) {
             url.addQueryParameter("owner_id", "eq.${session.userId}")
         } else {
