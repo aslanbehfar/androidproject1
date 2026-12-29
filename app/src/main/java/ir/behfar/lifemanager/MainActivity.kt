@@ -694,7 +694,7 @@ private fun Dashboard(
             Icon(Icons.Rounded.Diamond, null, tint = Mint)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text("دارایی کل من", color = Muted, fontSize = 12.sp)
+                Text(if (familySpaceId == null) "دارایی کل من" else "دارایی کل خانواده", color = Muted, fontSize = 12.sp)
                 Text("$totalAssets تومان", color = White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -1203,7 +1203,17 @@ private fun TaskCalendarScreen(userId: String, category: String, repository: Lif
             items(selectedTasks.size) { index ->
                 val task=selectedTasks[index]
                 Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(12.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(task.title,color=White,fontWeight=FontWeight.SemiBold); if(task.description.isNotBlank()) Text(task.description,color=Muted,fontSize=11.sp) }
+                    Checkbox(
+                        checked = task.status == "completed",
+                        onCheckedChange = { checked ->
+                            scope.launch { repository.saveTask(task.copy(status = if (checked) "completed" else "pending")) }
+                        },
+                        colors = CheckboxDefaults.colors(checkedColor = Mint)
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(task.title,color=if(task.status=="completed") Muted else White,fontWeight=FontWeight.SemiBold)
+                        if(task.description.isNotBlank()) Text(task.description,color=Muted,fontSize=11.sp)
+                    }
                     IconButton(onClick={ editing=task; title=task.title; description=task.description; showEditor=true }) { Icon(Icons.Rounded.Edit,null,tint=Blue) }
                     IconButton(onClick={ deleting=task }) { Icon(Icons.Rounded.DeleteOutline,null,tint=Red) }
                 }
@@ -1656,7 +1666,7 @@ private fun AccountsScreen(userId: String, repository: LifeManagerRepository, fa
     Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
-            Text("حساب‌های من", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(if (familySpaceId == null) "حساب‌های من" else "حساب‌های خانواده", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { openEditor(null) }) { Icon(Icons.Rounded.AddCircle, "افزودن حساب", tint = Mint) }
         }
