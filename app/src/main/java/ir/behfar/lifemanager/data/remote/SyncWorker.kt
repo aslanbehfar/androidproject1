@@ -28,6 +28,8 @@ class SyncWorker(
         val auth = ArianetAuthClient()
 
         return try {
+            // Validate cached family selection against current server membership.
+            var memberSpaceIds = remote.getFamilies(session).map { it.id }.toSet()
             val pending = dao.getPendingOperations(100)
             for (operation in pending) {
                 try {
@@ -52,7 +54,8 @@ class SyncWorker(
                             "daily_note" -> {
                                 val item = dao.getDailyNoteById(operation.entityId)
                                 // Only family-scoped notes are allowed onto the server.
-                                if (item != null && item.sharedSpaceId != null) {
+                                if (item != null && item.sharedSpaceId != null &&
+                                    item.sharedSpaceId in memberSpaceIds) {
                                     remote.upsertDailyNote(item, current)
                                 }
                             }
@@ -83,7 +86,9 @@ class SyncWorker(
 
             // Pull family-shared and personal rows after pending local edits have been pushed.
             suspend fun pull(current: ArianetSession) {
-                val spaceId = FamilyStore(applicationContext).activeSpaceId(current.userId)
+                memberSpaceIds = remote.getFamilies(current).map { it.id }.toSet()
+                val selectedSpaceId = FamilyStore(applicationContext).activeSpaceId(current.userId)
+                val spaceId = selectedSpaceId?.takeIf { it in memberSpaceIds }
                 val accounts = remote.pullAccounts(current, spaceId)
                 val transactions = remote.pullTransactions(current, spaceId)
                 val tasks = remote.pullTasks(current, spaceId)
@@ -93,6 +98,9 @@ class SyncWorker(
                 dao.upsertTransactions(transactions)
                 dao.upsertTasks(tasks)
                 dao.upsertFinanceRecords(financeRecords)
+                // Purge cached shared notes when membership/active-family access is gone.
+                if (spaceId == null) dao.deleteAllSharedDailyNotes()
+                else dao.deleteDailyNotesForSpace(spaceId)
                 dao.upsertDailyNotes(dailyNotes)
             }
 
