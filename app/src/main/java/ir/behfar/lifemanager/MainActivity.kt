@@ -1387,6 +1387,7 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
     var type by remember { mutableStateOf("expense") }
     var accountId by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("سایر") }
+    var categoryExpanded by remember { mutableStateOf(false) }
     var occurredDateText by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val transactionCategories = listOf("خوراک و رستوران", "خرید و پوشاک", "مسکن و قبوض", "حمل‌ونقل", "خودرو", "درمان و سلامت", "تفریح", "آموزش", "حقوق و درآمد", "سایر")
@@ -1412,6 +1413,7 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
         type = item?.type ?: "expense"
         accountId = item?.accountId ?: accounts.firstOrNull()?.id.orEmpty()
         category = item?.categoryId ?: "سایر"
+        categoryExpanded = false
         occurredDateText = item?.occurredAt?.let {
             val j = gregorianToJalali(Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Tehran")).toLocalDate())
             "%04d-%02d-%02d".format(j.year, j.month, j.day)
@@ -1470,13 +1472,14 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
                 }
                 Text("حساب", color = Muted)
                 accounts.forEach { acc -> FilterChip(selected = accountId == acc.id, onClick = { accountId = acc.id }, label = { Text(acc.name) }) }
-                Text("دسته‌بندی", color = Muted)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    transactionCategories.chunked(2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            row.forEach { item ->
-                                FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item, fontSize = 10.sp) })
-                            }
+                Box {
+                    TextButton(onClick = { categoryExpanded = true }) { Text("دسته‌بندی: $category") }
+                    DropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                        transactionCategories.forEach { item ->
+                            DropdownMenuItem(
+                                text = { Text(item) },
+                                onClick = { category = item; categoryExpanded = false }
+                            )
                         }
                     }
                 }
