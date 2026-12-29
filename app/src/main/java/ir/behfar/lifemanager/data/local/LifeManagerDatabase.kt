@@ -45,6 +45,7 @@ data class TransactionEntity(
     val userId: String,
     val accountId: String,
     val categoryId: String? = null,
+    val categoryName: String = "سایر",
     val type: String,
     val amountToman: Long,
     val title: String,
@@ -301,7 +302,7 @@ interface LifeManagerDao {
         FinanceRecordEntity::class,
         LifestyleRecordEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class LifeManagerDatabase : RoomDatabase() {
@@ -355,6 +356,12 @@ abstract class LifeManagerDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN categoryName TEXT NOT NULL DEFAULT 'سایر'")
+            }
+        }
+
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("""
@@ -394,7 +401,7 @@ abstract class LifeManagerDatabase : RoomDatabase() {
                     context.applicationContext,
                     LifeManagerDatabase::class.java,
                     "lifemanager.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
             }
     }
 }
