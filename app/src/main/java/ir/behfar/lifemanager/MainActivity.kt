@@ -654,7 +654,7 @@ private fun Dashboard(
 ) {
     val accounts by repository.observeAccounts(userId, familySpaceId).collectAsState(initial = emptyList())
     val transactions by repository.observeTransactions(userId, familySpaceId).collectAsState(initial = emptyList())
-    val installmentRecords by repository.observeFinanceRecords(userId, "installments").collectAsState(initial = emptyList())
+    val installmentRecords by repository.observeFinanceRecords(userId, "installments", familySpaceId).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showInstallmentsDialog by remember { mutableStateOf(false) }
     var showAssetDetails by remember { mutableStateOf(false) }
@@ -1185,6 +1185,9 @@ private fun TaskCalendarScreen(userId: String, category: String, repository: Lif
             Text("${jalali.day.toString().toPersianDigits()} ${monthNames[jalali.month-1]} ${jalali.year.toString().toPersianDigits()}",Modifier.weight(1f),color=White,fontWeight=FontWeight.SemiBold)
             Button(onClick={ editing=null; title=""; description=""; showEditor=true }) { Icon(Icons.Rounded.Add,null); Text("افزودن کار") }
         }
+        if (category == "shared" && familySpaceId == null) {
+            Text("برای ثبت کار مشترک، ابتدا از آیکون خانواده در صفحه خانه یک فضای خانوادگی بساز یا عضو شو.", color = Muted, fontSize = 12.sp)
+        }
         if(selectedTasks.isEmpty()) Text("برای این روز کاری ثبت نشده است.",color=Muted,fontSize=12.sp)
         else LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)) {
             items(selectedTasks.size) { index ->
@@ -1203,7 +1206,7 @@ private fun TaskCalendarScreen(userId: String, category: String, repository: Lif
             OutlinedTextField(value=description,onValueChange={description=it},label={Text("توضیحات")})
         }
     },confirmButton={TextButton(onClick={
-        if(title.isNotBlank()) scope.launch {
+        if(title.isNotBlank() && (category != "shared" || familySpaceId != null)) scope.launch {
             val due=selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
             val old=editing
             repository.saveTask(if(old==null) TaskEntity(userId=userId,title=title.trim(),description=description.trim(),category=category,dueAt=due,sharedSpaceId=if(category=="shared") familySpaceId else null) else old.copy(title=title.trim(),description=description.trim(),dueAt=due,sharedSpaceId=if(category=="shared") familySpaceId else null))
@@ -1285,7 +1288,7 @@ private fun FinanceScreen(userId: String, repository: LifeManagerRepository, fam
     } else if (active == "transactions") {
         TransactionsScreen(userId, repository, familySpaceId) { active = null }
     } else {
-        FinanceRecordsScreen(userId, repository, active!!) { active = null }
+        FinanceRecordsScreen(userId, repository, active!!, familySpaceId) { active = null }
     }
 }
 
@@ -1408,8 +1411,8 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
 }
 
 @Composable
-private fun FinanceRecordsScreen(userId: String, repository: LifeManagerRepository, recordType: String, onBack: () -> Unit) {
-    val records by repository.observeFinanceRecords(userId, recordType).collectAsState(initial = emptyList())
+private fun FinanceRecordsScreen(userId: String, repository: LifeManagerRepository, recordType: String, familySpaceId: String?, onBack: () -> Unit) {
+    val records by repository.observeFinanceRecords(userId, recordType, familySpaceId).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<FinanceRecordEntity?>(null) }
@@ -1593,7 +1596,8 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
                         amountToman = value,
                         details = details.trim(),
                         dueAt = if (isInstallments) dueDate?.atStartOfDay(ZoneId.of("Asia/Tehran"))?.toInstant()?.toEpochMilli() else editing?.dueAt,
-                        paidMonthKey = editing?.paidMonthKey
+                        paidMonthKey = editing?.paidMonthKey,
+                        sharedSpaceId = editing?.sharedSpaceId ?: familySpaceId
                     ))
                     showEditor = false
                 }
