@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import ir.behfar.lifemanager.data.local.FamilyStore
 import ir.behfar.lifemanager.data.local.LifeManagerDatabase
 import ir.behfar.lifemanager.data.local.SessionStore
 import java.util.concurrent.TimeUnit
@@ -67,6 +68,27 @@ class SyncWorker(
                     )
                     return Result.retry()
                 }
+            }
+
+            // Pull family-shared and personal rows after pending local edits have been pushed.
+            suspend fun pull(current: ArianetSession) {
+                val spaceId = FamilyStore(applicationContext).activeSpaceId()
+                val accounts = remote.pullAccounts(current, spaceId)
+                val transactions = remote.pullTransactions(current, spaceId)
+                val tasks = remote.pullTasks(current, spaceId)
+                dao.upsertAccounts(accounts)
+                dao.upsertTransactions(transactions)
+                dao.upsertTasks(tasks)
+            }
+
+            try {
+                pull(session)
+            } catch (unauthorized: ArianetHttpException) {
+                if (unauthorized.statusCode != 401) throw unauthorized
+                val refreshed = auth.refreshSession(session.refreshToken) ?: throw unauthorized
+                session = refreshed
+                sessionStore.save(refreshed)
+                pull(session)
             }
             Result.success()
         } catch (_: Exception) {
