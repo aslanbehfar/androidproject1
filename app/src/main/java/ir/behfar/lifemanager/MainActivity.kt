@@ -383,9 +383,17 @@ private fun Dashboard(
 ) {
     val accounts by repository.observeAccounts(userId).collectAsState(initial = emptyList())
     val transactions by repository.observeTransactions(userId).collectAsState(initial = emptyList())
-    val totalAssets = accounts.sumOf { it.openingBalanceToman } + transactions.sumOf { if (it.type == "income") it.amountToman else -it.amountToman }
-    val today = remember { LocalDate.now() }
+    val installmentRecords by repository.observeFinanceRecords(userId, "installments").collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var showInstallmentsDialog by remember { mutableStateOf(false) }
+    var showAssetDetails by remember { mutableStateOf(false) }
+    val today = LocalDate.now(ZoneId.of("Asia/Tehran"))
     val jalali = remember(today) { gregorianToJalali(today) }
+    val currentMonthKey = "${jalali.year}-${jalali.month.toString().padStart(2, '0')}"
+    val totalAssets = accounts.sumOf { account ->
+        account.openingBalanceToman + transactions.filter { it.accountId == account.id }
+            .sumOf { if (it.type == "income") it.amountToman else -it.amountToman }
+    }
     val monthNames = listOf("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")
     val weekNames = listOf("دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه","شنبه","یکشنبه")
     val weekday = weekNames[today.dayOfWeek.value - 1]
@@ -400,7 +408,8 @@ private fun Dashboard(
             }
             IconButton(onClick = { onNavigate(4) }) { Icon(Icons.Rounded.NotificationsNone, "اعلان‌ها", tint = White) }
         }
-        Row(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(16.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(16.dp))
+            .clickable { showAssetDetails = true }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Diamond, null, tint = Mint)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
@@ -426,7 +435,10 @@ private fun Dashboard(
                     group.forEach { item ->
                         Column(
                             Modifier.weight(1f).height(66.dp).background(Panel, RoundedCornerShape(13.dp))
-                                .clickable { onNavigate(item.third) }.padding(7.dp),
+                                .clickable {
+                                    if (item.first == "اقساط") showInstallmentsDialog = true
+                                    else onNavigate(item.third)
+                                }.padding(7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
@@ -455,6 +467,95 @@ private fun Dashboard(
             Text("مشاهده", color = Muted, fontSize = 10.sp)
             Icon(Icons.Rounded.ChevronLeft, null, tint = Muted, modifier = Modifier.size(17.dp))
         }
+    }
+
+    if (showInstallmentsDialog) {
+        AlertDialog(
+            onDismissRequest = { showInstallmentsDialog = false },
+            title = { Text("اقساط این ماه", color = White, fontWeight = FontWeight.Bold) },
+            text = {
+                if (installmentRecords.isEmpty()) {
+                    Text("هنوز قسطی ثبت نکرده‌ای. از بخش مالی، گزینه اقساط و وام را انتخاب و اقساطت را ثبت کن.", color = Muted)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("با شروع ماه شمسی جدید، تیک‌های ماه قبل خودکار برداشته می‌شوند.", color = Muted, fontSize = 11.sp)
+                        LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(installmentRecords.size) { index ->
+                                val item = installmentRecords[index]
+                                val paid = item.paidMonthKey == currentMonthKey
+                                Row(
+                                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            scope.launch {
+                                                repository.saveFinanceRecord(item.copy(paidMonthKey = if (paid) null else currentMonthKey))
+                                            }
+                                        }.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = paid,
+                                        onCheckedChange = { checked ->
+                                            scope.launch {
+                                                repository.saveFinanceRecord(item.copy(paidMonthKey = if (checked) currentMonthKey else null))
+                                            }
+                                        },
+                                        colors = CheckboxDefaults.colors(checkedColor = Mint)
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
+                                        Text("${item.amountToman} تومان", color = Mint, fontSize = 12.sp)
+                                        if (item.details.isNotBlank()) Text(item.details, color = Muted, fontSize = 10.sp)
+                                    }
+                                    Text(if (paid) "پرداخت شد" else "پرداخت نشده", color = if (paid) Mint else Muted, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                        val paidCount = installmentRecords.count { it.paidMonthKey == currentMonthKey }
+                        Text("${paidCount} از ${installmentRecords.size} قسط پرداخت شده", color = Mint, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showInstallmentsDialog = false }) { Text("بستن") } },
+            containerColor = Panel
+        )
+    }
+
+    if (showAssetDetails) {
+        AlertDialog(
+            onDismissRequest = { showAssetDetails = false },
+            title = { Text("موجودی حساب‌های من", color = White, fontWeight = FontWeight.Bold) },
+            text = {
+                if (accounts.isEmpty()) {
+                    Text("هنوز حسابی ثبت نکرده‌ای.", color = Muted)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            items(accounts.size) { index ->
+                                val account = accounts[index]
+                                val balance = account.openingBalanceToman + transactions.filter { it.accountId == account.id }
+                                    .sumOf { if (it.type == "income") it.amountToman else -it.amountToman }
+                                Row(
+                                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        if (account.accountType == "bank") Icons.Rounded.AccountBalance else Icons.Rounded.Wallet,
+                                        null, tint = Mint
+                                    )
+                                    Spacer(Modifier.width(9.dp))
+                                    Text(account.name, color = White, modifier = Modifier.weight(1f))
+                                    Text("${balance} تومان", color = Mint, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        Divider(color = Muted.copy(alpha = 0.3f))
+                        Text("جمع کل: ${totalAssets} تومان", color = White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAssetDetails = false }) { Text("بستن") } },
+            containerColor = Panel
+        )
     }
 }
 
