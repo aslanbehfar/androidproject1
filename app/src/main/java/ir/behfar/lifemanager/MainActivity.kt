@@ -194,6 +194,7 @@ fun LifeManagerApp(
                     onAuthenticated = {
                         session = it
                         persistSession(it)
+                        SyncScheduler.enqueueNow(appContext)
                     }
                 )
 
