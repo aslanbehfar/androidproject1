@@ -46,6 +46,7 @@ data class TransactionEntity(
     val accountId: String,
     val categoryId: String? = null,
     val categoryName: String = "سایر",
+    val transferGroupId: String? = null,
     val type: String,
     val amountToman: Long,
     val title: String,
@@ -170,8 +171,11 @@ interface LifeManagerDao {
     @Query("UPDATE finance_records SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
     suspend fun markFinanceRecordDeleted(id: String, updatedAt: Long)
 
-    @Query("UPDATE transactions SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
-    suspend fun markTransactionDeleted(id: String, updatedAt: Long)
+    @Query("UPDATE transactions SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id OR (:groupId IS NOT NULL AND transferGroupId = :groupId)")
+    suspend fun markTransactionDeleted(id: String, groupId: String?, updatedAt: Long)
+
+    @Query("SELECT * FROM transactions WHERE transferGroupId = :groupId AND isDeleted = 0")
+    suspend fun getTransactionsByTransferGroup(groupId: String): List<TransactionEntity>
 
     @Upsert
     suspend fun upsertFinanceRecords(items: List<FinanceRecordEntity>)
@@ -302,7 +306,7 @@ interface LifeManagerDao {
         FinanceRecordEntity::class,
         LifestyleRecordEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class LifeManagerDatabase : RoomDatabase() {
@@ -362,6 +366,13 @@ abstract class LifeManagerDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN transferGroupId TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_transferGroupId ON transactions(transferGroupId)")
+            }
+        }
+
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("""
@@ -401,7 +412,7 @@ abstract class LifeManagerDatabase : RoomDatabase() {
                     context.applicationContext,
                     LifeManagerDatabase::class.java,
                     "lifemanager.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { INSTANCE = it }
             }
     }
 }
@@ -438,11 +449,33 @@ class LifeManagerRepository(
     suspend fun saveTransaction(transaction: TransactionEntity) {
         require(transaction.amountToman > 0) { "Transaction amount must be positive." }
         require(transaction.type == "income" || transaction.type == "expense") {
-            "Transaction type must be income or expense."
+            "Transaction type must be income or expense. Use saveTransfer for transfers."
         }
         database.withTransaction {
             dao.upsertTransaction(transaction.copy(updatedAt = System.currentTimeMillis()))
             dao.enqueue(SyncOperationEntity("transaction", transaction.id, "upsert"))
+        }
+        SyncScheduler.enqueueNow(appContext)
+    }
+
+    suspend fun saveTransfer(outgoing: TransactionEntity, incoming: TransactionEntity) {
+        require(outgoing.amountToman > 0 && incoming.amountToman == outgoing.amountToman) {
+            "Transfer legs must have the same positive amount."
+        }
+        require(outgoing.type == "transfer_out" && incoming.type == "transfer_in") {
+            "Invalid transfer direction."
+        }
+        require(outgoing.transferGroupId != null && outgoing.transferGroupId == incoming.transferGroupId) {
+            "Transfer group is required."
+        }
+        require(outgoing.accountId != incoming.accountId) { "Source and destination accounts must differ." }
+        require(outgoing.sharedSpaceId == incoming.sharedSpaceId) { "Both accounts must belong to the same space." }
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            dao.upsertTransaction(outgoing.copy(updatedAt = now, categoryName = "انتقال وجه"))
+            dao.enqueue(SyncOperationEntity("transaction", outgoing.id, "upsert", queuedAt = now))
+            dao.upsertTransaction(incoming.copy(updatedAt = now, categoryName = "انتقال وجه"))
+            dao.enqueue(SyncOperationEntity("transaction", incoming.id, "upsert", queuedAt = now))
         }
         SyncScheduler.enqueueNow(appContext)
     }
@@ -483,8 +516,10 @@ class LifeManagerRepository(
     suspend fun deleteTransaction(transaction: TransactionEntity) {
         val now = System.currentTimeMillis()
         database.withTransaction {
-            dao.markTransactionDeleted(transaction.id, now)
-            dao.enqueue(SyncOperationEntity("transaction", transaction.id, "upsert", queuedAt = now))
+            val paired = transaction.transferGroupId?.let { dao.getTransactionsByTransferGroup(it) }.orEmpty()
+            val affected = if (paired.isEmpty()) listOf(transaction) else paired
+            dao.markTransactionDeleted(transaction.id, transaction.transferGroupId, now)
+            affected.forEach { dao.enqueue(SyncOperationEntity("transaction", it.id, "upsert", queuedAt = now)) }
         }
         SyncScheduler.enqueueNow(appContext)
     }
