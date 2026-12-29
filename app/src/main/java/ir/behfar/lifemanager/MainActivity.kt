@@ -11,6 +11,7 @@ import ir.behfar.lifemanager.data.local.FinanceRecordEntity
 import ir.behfar.lifemanager.data.local.LifestyleRecordEntity
 import ir.behfar.lifemanager.data.local.TransactionEntity
 import ir.behfar.lifemanager.data.local.TaskEntity
+import ir.behfar.lifemanager.data.local.FamilyStore
 import ir.behfar.lifemanager.data.local.LifeManagerDatabase
 import ir.behfar.lifemanager.data.local.LifeManagerRepository
 import androidx.compose.runtime.collectAsState
@@ -73,8 +74,10 @@ class MainActivity : ComponentActivity() {
             val sessionStore = ir.behfar.lifemanager.data.local.SessionStore(this)
             val database = LifeManagerDatabase.getInstance(this)
             val repository = LifeManagerRepository(database, this)
+            val familyStore = FamilyStore(this)
             LifeManagerApp(
                 repository = repository,
+                familyStore = familyStore,
                 initialSession = null,
                 persistSession = { session -> sessionStore.save(session) },
                 authenticate = { email, password, isSignUp, displayName ->
@@ -109,6 +112,7 @@ private val tabs = listOf(
 @Composable
 fun LifeManagerApp(
     repository: LifeManagerRepository,
+    familyStore: FamilyStore,
     initialSession: ArianetSession?,
     persistSession: (ArianetSession) -> Unit,
     authenticate: suspend (String, String, Boolean, String) -> ArianetSession?,
@@ -119,6 +123,9 @@ fun LifeManagerApp(
     var showAccounts by remember { mutableStateOf(false) }
     var activeModule by remember { mutableStateOf("more") }
     var session by remember { mutableStateOf(initialSession) }
+    var familySpaceId by remember { mutableStateOf(familyStore.activeSpaceId()) }
+    var familyName by remember { mutableStateOf(familyStore.activeFamilyName().orEmpty()) }
+    var showFamily by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialSession?.refreshToken) {
         val token = initialSession?.refreshToken
@@ -207,13 +214,29 @@ fun LifeManagerApp(
                     }
                 ) { padding ->
 
-                    when (selected) {
+                    if (showFamily) {
+                        FamilyScreen(
+                            session = session!!,
+                            activeSpaceId = familySpaceId,
+                            activeFamilyName = familyName,
+                            onBack = { showFamily = false },
+                            onFamilyChanged = { id, name ->
+                                familySpaceId = id
+                                familyName = name
+                                if (id == null) familyStore.clearActiveFamily() else familyStore.setActiveFamily(id, name)
+                                SyncScheduler.enqueueNow(androidx.compose.ui.platform.LocalContext.current)
+                                showFamily = false
+                            }
+                        )
+                    } else when (selected) {
 
                         0 -> Dashboard(
                             modifier = Modifier.padding(padding),
                             onNavigate = { selected = it },
                             userId = session!!.userId,
                             repository = repository,
+                            familySpaceId = familySpaceId,
+                            onOpenFamily = { showFamily = true },
                             onOpenModule = { module -> activeModule = module; selected = 4 }
                         )
 
@@ -221,15 +244,17 @@ fun LifeManagerApp(
                             AccountsScreen(
                                 userId = session!!.userId,
                                 repository = repository,
+                                familySpaceId = familySpaceId,
                                 onBack = { showAccounts = false }
                             )
                         } else {
-                            FinanceScreen(userId = session!!.userId, repository = repository, onOpenAccounts = { showAccounts = true })
+                            FinanceScreen(userId = session!!.userId, repository = repository, familySpaceId = familySpaceId, onOpenAccounts = { showAccounts = true })
                         }
 
                         2 -> TaskHubScreen(
                             userId = session!!.userId,
-                            repository = repository
+                            repository = repository,
+                            familySpaceId = familySpaceId
                         )
 
                         3 -> SectionScreen(
@@ -441,10 +466,12 @@ private fun Dashboard(
     onNavigate: (Int) -> Unit,
     userId: String,
     repository: LifeManagerRepository,
+    familySpaceId: String?,
+    onOpenFamily: () -> Unit,
     onOpenModule: (String) -> Unit
 ) {
-    val accounts by repository.observeAccounts(userId).collectAsState(initial = emptyList())
-    val transactions by repository.observeTransactions(userId).collectAsState(initial = emptyList())
+    val accounts by repository.observeAccounts(userId, familySpaceId).collectAsState(initial = emptyList())
+    val transactions by repository.observeTransactions(userId, familySpaceId).collectAsState(initial = emptyList())
     val installmentRecords by repository.observeFinanceRecords(userId, "installments").collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showInstallmentsDialog by remember { mutableStateOf(false) }
@@ -468,7 +495,7 @@ private fun Dashboard(
                 Text("سلام، خوش آمدی 👋", color = Muted, fontSize = 12.sp)
                 Text("داشبورد من", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
-            IconButton(onClick = { onNavigate(4) }) { Icon(Icons.Rounded.NotificationsNone, "اعلان‌ها", tint = White) }
+            IconButton(onClick = onOpenFamily) { Icon(Icons.Rounded.Groups, "خانواده", tint = Mint) }
         }
         Row(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(16.dp))
             .clickable { showAssetDetails = true }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -907,7 +934,7 @@ private fun SectionScreen(
 
 
 @Composable
-private fun TaskHubScreen(userId: String, repository: LifeManagerRepository) {
+private fun TaskHubScreen(userId: String, repository: LifeManagerRepository, familySpaceId: String?) {
     var category by remember { mutableStateOf("personal") }
     val categories = listOf(Triple("personal","کارهای شخصی",Icons.Rounded.Person), Triple("shared","کارهای مشترک",Icons.Rounded.Groups), Triple("company","کارهای شرکت",Icons.Rounded.Business))
     Column(Modifier.fillMaxSize().background(Bg).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -922,13 +949,13 @@ private fun TaskHubScreen(userId: String, repository: LifeManagerRepository) {
                 }
             }
         }
-        TaskCalendarScreen(userId, category, repository)
+        TaskCalendarScreen(userId, category, repository, familySpaceId)
     }
 }
 
 @Composable
-private fun TaskCalendarScreen(userId: String, category: String, repository: LifeManagerRepository) {
-    val tasks by repository.observeTasks(userId).collectAsState(initial = emptyList())
+private fun TaskCalendarScreen(userId: String, category: String, repository: LifeManagerRepository, familySpaceId: String?) {
+    val tasks by repository.observeTasks(userId, familySpaceId).collectAsState(initial = emptyList())
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var editing by remember { mutableStateOf<TaskEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
@@ -1061,7 +1088,7 @@ private fun String.toPersianDigits(): String {
 }
 
 @Composable
-private fun FinanceScreen(userId: String, repository: LifeManagerRepository, onOpenAccounts: () -> Unit) {
+private fun FinanceScreen(userId: String, repository: LifeManagerRepository, familySpaceId: String?, onOpenAccounts: () -> Unit) {
     var active by remember { mutableStateOf<String?>(null) }
     if (active == null) {
         Column(Modifier.fillMaxSize().background(Bg).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1074,7 +1101,7 @@ private fun FinanceScreen(userId: String, repository: LifeManagerRepository, onO
             FinanceMenuItem("پس‌انداز", "ثبت هدف‌ها و مبالغ پس‌انداز", { active = "savings" })
         }
     } else if (active == "transactions") {
-        TransactionsScreen(userId, repository) { active = null }
+        TransactionsScreen(userId, repository, familySpaceId) { active = null }
     } else {
         FinanceRecordsScreen(userId, repository, active!!) { active = null }
     }
@@ -1092,9 +1119,9 @@ private fun FinanceMenuItem(title: String, subtitle: String, onClick: () -> Unit
 }
 
 @Composable
-private fun TransactionsScreen(userId: String, repository: LifeManagerRepository, onBack: () -> Unit) {
-    val accounts by repository.observeAccounts(userId).collectAsState(initial = emptyList())
-    val transactions by repository.observeTransactions(userId).collectAsState(initial = emptyList())
+private fun TransactionsScreen(userId: String, repository: LifeManagerRepository, familySpaceId: String?, onBack: () -> Unit) {
+    val accounts by repository.observeAccounts(userId, familySpaceId).collectAsState(initial = emptyList())
+    val transactions by repository.observeTransactions(userId, familySpaceId).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
@@ -1405,9 +1432,9 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
 }
 
 @Composable
-private fun AccountsScreen(userId: String, repository: LifeManagerRepository, onBack: () -> Unit) {
-    val accounts by repository.observeAccounts(userId).collectAsState(initial = emptyList())
-    val transactions by repository.observeTransactions(userId).collectAsState(initial = emptyList())
+private fun AccountsScreen(userId: String, repository: LifeManagerRepository, familySpaceId: String?, onBack: () -> Unit) {
+    val accounts by repository.observeAccounts(userId, familySpaceId).collectAsState(initial = emptyList())
+    val transactions by repository.observeTransactions(userId, familySpaceId).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showEditor by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
