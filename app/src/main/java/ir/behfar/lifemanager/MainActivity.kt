@@ -982,6 +982,19 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
     val appContext = LocalContext.current.applicationContext
     val records by repository.observeLifestyleRecords(userId, module).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    LaunchedEffect(records) {
+        val now = System.currentTimeMillis()
+        records.forEach { record ->
+            val at = record.reminderAt
+            if (at != null && at > now) {
+                ir.behfar.lifemanager.data.local.LocalReminderScheduler.schedule(
+                    appContext, record.id, record.title, record.details, at
+                )
+            } else {
+                ir.behfar.lifemanager.data.local.LocalReminderScheduler.cancel(appContext, record.id)
+            }
+        }
+    }
     val isVehicle = module == "vehicle"
     val types = if (isVehicle) listOf("خودرو و مشخصات", "کارکرد کیلومتر", "سوخت‌گیری", "هزینه خودرو", "سرویس دوره‌ای", "تعمیرات", "بیمه و مدارک") else listOf("وزن و شاخص بدن", "ورزش و تمرین", "تغذیه و کالری", "آب مصرفی", "خواب", "دارو و مکمل", "آزمایش", "فشار خون و ضربان")
     var selectedType by remember { mutableStateOf(types.first()) }
