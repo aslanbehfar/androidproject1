@@ -1132,7 +1132,7 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
                                 if (isHabit) "هدف: ${item.value} ${item.unit} در هر دوره" else "${item.value} ${item.unit}",
                                 color = Mint, fontSize = 12.sp
                             )
-                            Text("تاریخ: ${lifestyleJalaliText(item.eventAt)}".toPersianDigits(), color = Muted, fontSize = 10.sp)
+                            Text("${when { isEvent -> "تاریخ مناسبت"; isGoal -> "مهلت هدف"; isHabit -> "شروع عادت"; else -> "تاریخ" }}: ${lifestyleJalaliText(item.eventAt)}".toPersianDigits(), color = Muted, fontSize = 10.sp)
                             if (item.details.isNotBlank()) Text(item.details, color = Muted, fontSize = 11.sp, maxLines = 2)
                             if (item.reminderAt != null) Text("یادآوری: ${lifestyleJalaliText(item.reminderAt)}".toPersianDigits(), color = Blue, fontSize = 10.sp)
                         }
@@ -1174,7 +1174,7 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
                         OutlinedTextField(value = targetValue, onValueChange = { targetValue = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("مقدار هدف") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     }
                     OutlinedTextField(value = details, onValueChange = { details = it }, label = { Text("توضیحات / مشخصات / نتیجه") }, minLines = 2)
-                    OutlinedTextField(value = eventDateText, onValueChange = { eventDateText = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '/' } }, label = { Text(if (isEvent) "تاریخ مناسبت (شمسی، سال-ماه-روز)" else "تاریخ ثبت (شمسی، سال-ماه-روز)") }, singleLine = true)
+                    OutlinedTextField(value = eventDateText, onValueChange = { eventDateText = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '/' } }, label = { Text(when { isEvent -> "تاریخ مناسبت (شمسی، سال-ماه-روز)"; isGoal -> "مهلت هدف (شمسی، سال-ماه-روز)"; isHabit -> "تاریخ شروع عادت (شمسی)"; else -> "تاریخ ثبت (شمسی، سال-ماه-روز)" }) }, singleLine = true)
                     OutlinedTextField(value = reminder, onValueChange = { reminder = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '/' } }, label = { Text("تاریخ یادآوری شمسی (اختیاری)") }, singleLine = true)
                     error?.let { Text(it, color = Red, fontSize = 11.sp) }
                 }
