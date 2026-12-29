@@ -229,3 +229,18 @@ revoke all on function public.join_family(text) from public;
 grant execute on function public.create_family(text) to authenticated;
 grant execute on function public.create_family_invite(uuid, integer) to authenticated;
 grant execute on function public.join_family(text) to authenticated;
+
+
+create or replace function public.get_my_families()
+returns table(space_id uuid, family_name text, member_role text)
+language sql stable security definer
+set search_path = public
+as $$
+  select s.id, s.name, m.role
+  from public.shared_space_members m
+  join public.shared_spaces s on s.id = m.space_id
+  where m.user_id = auth.uid()
+  order by case when m.role = 'owner' then 0 else 1 end, s.created_at;
+$$;
+revoke all on function public.get_my_families() from public;
+grant execute on function public.get_my_families() to authenticated;
