@@ -24,6 +24,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -669,7 +671,10 @@ private fun Dashboard(
 ) {
     val accounts by repository.observeAccounts(userId, familySpaceId).collectAsState(initial = emptyList())
     val transactions by repository.observeTransactions(userId, familySpaceId).collectAsState(initial = emptyList())
-        var showAssetDetails by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var quickText by remember { mutableStateOf("") }
+    var quickStatus by remember { mutableStateOf<String?>(null) }
+    var showAssetDetails by remember { mutableStateOf(false) }
     val today = LocalDate.now(ZoneId.of("Asia/Tehran"))
     val jalali = remember(today) { gregorianToJalali(today) }
     val currentMonthKey = "${jalali.year}-${jalali.month.toString().padStart(2, '0')}"
@@ -681,7 +686,7 @@ private fun Dashboard(
     val weekNames = listOf("دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه","شنبه","یکشنبه")
     val weekday = weekNames[today.dayOfWeek.value - 1]
     Column(
-        modifier.fillMaxSize().background(Bg).padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -751,6 +756,85 @@ private fun Dashboard(
             }
             Text("مشاهده", color = Muted, fontSize = 10.sp)
             Icon(Icons.Rounded.ChevronLeft, null, tint = Muted, modifier = Modifier.size(17.dp))
+        }
+        Column(
+            Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.AutoAwesome, null, tint = Mint, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("ثبت سریع هزینه یا درآمد", color = White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                OutlinedTextField(
+                    value = quickText,
+                    onValueChange = { quickText = it; quickStatus = null },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = { Text("مثلاً ۳۰۰ هزار تومان بنزین زدم", fontSize = 11.sp) },
+                    textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
+                )
+                IconButton(
+                    enabled = quickText.isNotBlank(),
+                    onClick = {
+                        val normalized = quickText.map { ch ->
+                            when (ch) {
+                                in '۰'..'۹' -> ('0'.code + ch.code - '۰'.code).toChar()
+                                in '٠'..'٩' -> ('0'.code + ch.code - '٠'.code).toChar()
+                                else -> ch
+                            }
+                        }.joinToString("")
+                        val match = Regex("""([0-9][0-9,]*)\s*(میلیارد|میلیون|هزار)?""").find(normalized)
+                        val base = match?.groupValues?.getOrNull(1)?.replace(",", "")?.toLongOrNull()
+                        val multiplier = when (match?.groupValues?.getOrNull(2)) {
+                            "میلیارد" -> 1_000_000_000L
+                            "میلیون" -> 1_000_000L
+                            "هزار" -> 1_000L
+                            else -> 1L
+                        }
+                        val amountValue = base?.takeIf { it > 0 && it <= Long.MAX_VALUE / multiplier }?.times(multiplier)
+                        val account = accounts.firstOrNull()
+                        if (amountValue == null) {
+                            quickStatus = "مبلغ را واضح وارد کن؛ مثال: ۳۰۰ هزار تومان"
+                        } else if (account == null) {
+                            quickStatus = "ابتدا یک حساب بانکی یا نقدی بساز."
+                        } else {
+                            val incomeWords = listOf("حقوق", "درآمد", "واریز", "دریافت کردم", "فروختم")
+                            val type = if (incomeWords.any { normalized.contains(it) }) "income" else "expense"
+                            val category = when {
+                                listOf("بنزین", "سوخت", "خودرو", "ماشین").any { normalized.contains(it) } -> "خودرو"
+                                listOf("غذا", "رستوران", "خوراک").any { normalized.contains(it) } -> "خوراک و رستوران"
+                                listOf("لباس", "پوشاک", "خرید").any { normalized.contains(it) } -> "خرید و پوشاک"
+                                listOf("قبض", "اجاره", "مسکن").any { normalized.contains(it) } -> "مسکن و قبوض"
+                                listOf("دارو", "درمان", "دکتر").any { normalized.contains(it) } -> "درمان و سلامت"
+                                listOf("تاکسی", "اسنپ", "اتوبوس", "مترو").any { normalized.contains(it) } -> "حمل‌ونقل"
+                                type == "income" -> "حقوق و درآمد"
+                                else -> "سایر"
+                            }
+                            scope.launch {
+                                repository.saveTransaction(
+                                    TransactionEntity(
+                                        userId = userId,
+                                        accountId = account.id,
+                                        categoryName = category,
+                                        type = type,
+                                        amountToman = amountValue,
+                                        title = quickText.trim().take(100),
+                                        note = "ثبت سریع",
+                                        occurredAt = System.currentTimeMillis(),
+                                        sharedSpaceId = account.sharedSpaceId
+                                    )
+                                )
+                                quickStatus = "${if (type == "income") "درآمد" else "هزینه"} ${amountValue.toString().toPersianDigits()} تومان ثبت شد."
+                                quickText = ""
+                            }
+                        }
+                    }
+                ) { Icon(Icons.Rounded.Send, "ثبت سریع", tint = Mint) }
+            }
+            quickStatus?.let { Text(it, color = Mint, fontSize = 10.sp) }
+            Text("عبارت را بر اساس مبلغ و کلمات کلیدی دسته‌بندی می‌کند و در اولین حساب ثبت می‌کند.", color = Muted, fontSize = 9.sp)
         }
     }
 
