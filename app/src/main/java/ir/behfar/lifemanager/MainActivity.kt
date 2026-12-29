@@ -670,7 +670,7 @@ private fun Dashboard(
     val currentMonthKey = "${jalali.year}-${jalali.month.toString().padStart(2, '0')}"
     val totalAssets = accounts.sumOf { account ->
         account.openingBalanceToman + transactions.filter { it.accountId == account.id }
-            .sumOf { if (it.type == "income") it.amountToman else -it.amountToman }
+            .sumOf { if (it.type == "income" || it.type == "transfer_in") it.amountToman else -it.amountToman }
     }
     val monthNames = listOf("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")
     val weekNames = listOf("دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه","شنبه","یکشنبه")
@@ -1027,7 +1027,7 @@ private fun ReportsScreen(userId: String, repository: LifeManagerRepository, fam
     }
     val current = monthTransactions(currentMonth)
     val income = current.filter { it.type == "income" }.sumOf { it.amountToman }
-    val expense = current.filter { it.type != "income" }.sumOf { it.amountToman }
+    val expense = current.filter { it.type == "expense" }.sumOf { it.amountToman }
     Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 16.dp, vertical = 14.dp)) {
         Text("گزارش عملکرد", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
         Text(monthLabel(currentMonth), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp, bottom = 12.dp))
@@ -1386,6 +1386,7 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
     var note by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("expense") }
     var accountId by remember { mutableStateOf("") }
+    var destinationAccountId by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("سایر") }
     var categoryExpanded by remember { mutableStateOf(false) }
     var occurredDateText by remember { mutableStateOf("") }
@@ -1412,7 +1413,8 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
         note = item?.note.orEmpty()
         type = item?.type ?: "expense"
         accountId = item?.accountId ?: accounts.firstOrNull()?.id.orEmpty()
-        category = item?.categoryId ?: "سایر"
+        destinationAccountId = item?.transferGroupId?.let { group -> transactions.firstOrNull { it.transferGroupId == group && it.type == "transfer_in" }?.accountId }.orEmpty()
+        category = item?.categoryName ?: "سایر"
         categoryExpanded = false
         occurredDateText = item?.occurredAt?.let {
             val j = gregorianToJalali(Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Tehran")).toLocalDate())
@@ -1435,24 +1437,26 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
         } else if (transactions.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("هنوز تراکنشی ثبت نشده است.", color = Muted) }
         } else {
+            val visibleTransactions = transactions.filter { it.type != "transfer_in" }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-                items(transactions.size) { index ->
-                    val item = transactions[index]
+                items(visibleTransactions.size) { index ->
+                    val item = visibleTransactions[index]
                     val accountName = accounts.firstOrNull { it.id == item.accountId }?.name ?: "حساب حذف‌شده"
+                    val transferTargetName = item.transferGroupId?.let { group -> transactions.firstOrNull { it.transferGroupId == group && it.type == "transfer_in" }?.accountId }?.let { targetId -> accounts.firstOrNull { it.id == targetId }?.name }
                     Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(13.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (item.type == "income") Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown, null, tint = if (item.type == "income") Mint else Red)
+                        Icon(if (item.type == "income") Icons.Rounded.TrendingUp else if (item.type == "transfer_out") Icons.Rounded.SwapHoriz else Icons.Rounded.TrendingDown, null, tint = if (item.type == "income") Mint else if (item.type == "transfer_out") Blue else Red)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
-                            Text(accountName, color = Muted, fontSize = 11.sp)
-                            Text(item.categoryName, color = Blue, fontSize = 11.sp)
+                            Text(if (item.type == "transfer_out") "$accountName ← انتقال به ${transferTargetName ?: "حساب دیگر"}" else accountName, color = Muted, fontSize = 11.sp)
+                            Text(if (item.type == "transfer_out") "انتقال بین حساب‌ها" else item.categoryName, color = Blue, fontSize = 11.sp)
                             Text(Instant.ofEpochMilli(item.occurredAt).atZone(ZoneId.of("Asia/Tehran")).toLocalDate().let { d -> val j = gregorianToJalali(d); "%04d/%02d/%02d".format(j.year,j.month,j.day) }, color = Muted, fontSize = 10.sp)
                             if (item.note.isNotBlank()) Text(item.note, color = Muted, fontSize = 11.sp)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("${item.amountToman} تومان", color = if (item.type == "income") Mint else Red, fontWeight = FontWeight.Bold)
+                            Text("${item.amountToman} تومان", color = if (item.type == "income") Mint else if (item.type == "transfer_out") Blue else Red, fontWeight = FontWeight.Bold)
                             Row {
-                                IconButton(onClick = { openEditor(item) }) { Icon(Icons.Rounded.Edit, "ویرایش", tint = Blue) }
+                                if (item.type != "transfer_out") IconButton(onClick = { openEditor(item) }) { Icon(Icons.Rounded.Edit, "ویرایش", tint = Blue) }
                                 IconButton(onClick = { deleting = item }) { Icon(Icons.Rounded.DeleteOutline, "حذف", tint = Red) }
                             }
                         }
@@ -1469,10 +1473,16 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = type == "expense", onClick = { type = "expense" }, label = { Text("هزینه") })
                     FilterChip(selected = type == "income", onClick = { type = "income" }, label = { Text("درآمد") })
+                    FilterChip(selected = type == "transfer_out", onClick = { type = "transfer_out" }, label = { Text("انتقال") })
                 }
-                Text("حساب", color = Muted)
+                Text(if (type == "transfer_out") "حساب مبدأ" else "حساب", color = Muted)
                 accounts.forEach { acc -> FilterChip(selected = accountId == acc.id, onClick = { accountId = acc.id }, label = { Text(acc.name) }) }
-                Box {
+                if (type == "transfer_out") {
+                    Text("حساب مقصد", color = Muted)
+                    accounts.filter { it.id != accountId }.forEach { acc ->
+                        FilterChip(selected = destinationAccountId == acc.id, onClick = { destinationAccountId = acc.id }, label = { Text(acc.name) })
+                    }
+                } else Box {
                     TextButton(onClick = { categoryExpanded = true }) { Text("دسته‌بندی: $category") }
                     DropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
                         transactionCategories.forEach { item ->
@@ -1496,15 +1506,35 @@ private fun TransactionsScreen(userId: String, repository: LifeManagerRepository
             if (title.isBlank()) error = "عنوان تراکنش را وارد کن."
             else if (value == null || value <= 0) error = "مبلغ باید بیشتر از صفر باشد."
             else if (accountId.isBlank()) error = "یک حساب انتخاب کن."
+            else if (type == "transfer_out" && (destinationAccountId.isBlank() || destinationAccountId == accountId)) error = "حساب مقصد را متفاوت از مبدأ انتخاب کن."
+            else if (type == "transfer_out" && accounts.firstOrNull { it.id == destinationAccountId }?.sharedSpaceId != accounts.firstOrNull { it.id == accountId }?.sharedSpaceId) error = "حساب مبدأ و مقصد باید در یک فضای شخصی یا خانوادگی باشند."
             else if (transactionDate == null) error = "تاریخ شمسی معتبر وارد کن."
             else scope.launch {
                 val old = editing
-                repository.saveTransaction(TransactionEntity(
-                    id = old?.id ?: java.util.UUID.randomUUID().toString(),
-                    userId = old?.userId ?: userId, accountId = accountId, categoryId = old?.categoryId, categoryName = category, type = type, amountToman = value,
-                    title = title.trim(), note = note.trim(), occurredAt = transactionDate.atStartOfDay(ZoneId.of("Asia/Tehran")).toInstant().toEpochMilli(),
-                    sharedSpaceId = accounts.firstOrNull { it.id == accountId }?.sharedSpaceId
-                ))
+                val occurredAt = transactionDate.atStartOfDay(ZoneId.of("Asia/Tehran")).toInstant().toEpochMilli()
+                if (type == "transfer_out") {
+                    val groupId = java.util.UUID.randomUUID().toString()
+                    val sharedSpace = accounts.firstOrNull { it.id == accountId }?.sharedSpaceId
+                    val commonTitle = title.trim().ifBlank { "انتقال وجه" }
+                    val outgoing = TransactionEntity(
+                        id = java.util.UUID.randomUUID().toString(), userId = userId, accountId = accountId,
+                        categoryName = "انتقال وجه", transferGroupId = groupId, type = "transfer_out", amountToman = value,
+                        title = commonTitle, note = note.trim(), occurredAt = occurredAt, sharedSpaceId = sharedSpace
+                    )
+                    val incoming = TransactionEntity(
+                        id = java.util.UUID.randomUUID().toString(), userId = userId, accountId = destinationAccountId,
+                        categoryName = "انتقال وجه", transferGroupId = groupId, type = "transfer_in", amountToman = value,
+                        title = commonTitle, note = note.trim(), occurredAt = occurredAt, sharedSpaceId = sharedSpace
+                    )
+                    repository.saveTransfer(outgoing, incoming)
+                } else {
+                    repository.saveTransaction(TransactionEntity(
+                        id = old?.id ?: java.util.UUID.randomUUID().toString(),
+                        userId = old?.userId ?: userId, accountId = accountId, categoryId = old?.categoryId, categoryName = category, type = type, amountToman = value,
+                        title = title.trim(), note = note.trim(), occurredAt = occurredAt,
+                        sharedSpaceId = accounts.firstOrNull { it.id == accountId }?.sharedSpaceId
+                    ))
+                }
                 showEditor = false
             }
         }) { Text("ذخیره") } },
