@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.lifecycle.lifecycleScope
 import ir.behfar.lifemanager.data.remote.ArianetAuthClient
 import ir.behfar.lifemanager.data.remote.ArianetSession
+import ir.behfar.lifemanager.data.remote.ArianetRestClient
+import ir.behfar.lifemanager.data.remote.FamilyInfo
 import ir.behfar.lifemanager.data.remote.SyncScheduler
 import ir.behfar.lifemanager.data.local.AccountEntity
 import ir.behfar.lifemanager.data.local.DailyNoteEntity
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
@@ -119,6 +122,7 @@ fun LifeManagerApp(
     refreshSavedSession: suspend (String) -> ArianetSession?
 ) {
 
+    val appContext = LocalContext.current.applicationContext
     var selected by remember { mutableIntStateOf(0) }
     var showAccounts by remember { mutableStateOf(false) }
     var activeModule by remember { mutableStateOf("more") }
@@ -224,8 +228,7 @@ fun LifeManagerApp(
                                 familySpaceId = id
                                 familyName = name
                                 if (id == null) familyStore.clearActiveFamily() else familyStore.setActiveFamily(id, name)
-                                SyncScheduler.enqueueNow(androidx.compose.ui.platform.LocalContext.current)
-                                showFamily = false
+                                SyncScheduler.enqueueNow(appContext)
                             }
                         )
                     } else when (selected) {
@@ -272,6 +275,175 @@ fun LifeManagerApp(
                             else -> SectionScreen("امکانات LifeManager", listOf("عادت‌ها", "مناسبت‌ها و قرارها", "اهداف", "یادآوری‌ها", "دستیار سریع", "تنظیمات حساب"))
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FamilyScreen(
+    session: ArianetSession,
+    activeSpaceId: String?,
+    activeFamilyName: String,
+    onBack: () -> Unit,
+    onFamilyChanged: (String?, String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val client = remember { ArianetRestClient() }
+    var families by remember { mutableStateOf<List<FamilyInfo>>(emptyList()) }
+    var familyName by remember { mutableStateOf("") }
+    var joinCode by remember { mutableStateOf("") }
+    var inviteCode by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(session.userId) {
+        loading = true
+        try {
+            families = withContext(Dispatchers.IO) { client.getFamilies(session) }
+            val active = families.firstOrNull { it.id == activeSpaceId }
+            if (active != null) onFamilyChanged(active.id, active.name)
+        } catch (e: Exception) {
+            error = e.message ?: "دریافت اطلاعات خانواده انجام نشد."
+        } finally {
+            loading = false
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(Bg).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
+            Text("فضای خانوادگی", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        }
+
+        if (activeSpaceId != null) {
+            Column(
+                Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(18.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Groups, null, tint = Mint, modifier = Modifier.size(32.dp))
+                Text(activeFamilyName.ifBlank { "خانواده من" }, color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("حساب‌ها و موجودی‌های مالی این فضا برای همه اعضا مشترک است.", color = Muted, fontSize = 12.sp)
+                families.firstOrNull { it.id == activeSpaceId }?.let {
+                    Text(if (it.role == "owner") "نقش شما: مدیر خانواده" else "نقش شما: عضو خانواده", color = Mint, fontSize = 12.sp)
+                }
+                Button(
+                    onClick = {
+                        scope.launch {
+                            loading = true
+                            error = null
+                            try {
+                                inviteCode = withContext(Dispatchers.IO) { client.createFamilyInvite(activeSpaceId, session) }
+                                message = "کد دعوت جدید ساخته شد."
+                            } catch (e: Exception) {
+                                error = e.message ?: "ساخت کد دعوت انجام نشد."
+                            } finally { loading = false }
+                        }
+                    },
+                    enabled = !loading && families.firstOrNull { it.id == activeSpaceId }?.role == "owner"
+                ) { Icon(Icons.Rounded.PersonAddAlt, null); Spacer(Modifier.width(6.dp)); Text("ساخت کد دعوت") }
+                inviteCode?.let { code ->
+                    Text("کد دعوت را برای اعضای خانواده بفرست:", color = Muted, fontSize = 12.sp)
+                    Text(code, color = Mint, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text("اعتبار کد: ۱۴ روز", color = Muted, fontSize = 11.sp)
+                }
+                TextButton(onClick = {
+                    onFamilyChanged(null, "")
+                    inviteCode = null
+                    message = "نمایش خانواده غیرفعال شد؛ داده‌های قبلی حذف نمی‌شوند."
+                }) { Text("خروج از فضای فعال", color = Red) }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(15.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("ایجاد خانواده", color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("با ایجاد خانواده، حساب‌های مالی فعلی‌ات به فضای مشترک منتقل می‌شوند.", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = familyName,
+                    onValueChange = { familyName = it },
+                    label = { Text("نام خانواده") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            loading = true; error = null; message = null
+                            try {
+                                val family = withContext(Dispatchers.IO) { client.createFamily(familyName.trim(), session) }
+                                families = withContext(Dispatchers.IO) { client.getFamilies(session) }
+                                inviteCode = client.lastCreatedInviteCode
+                                onFamilyChanged(family.id, family.name)
+                                message = "خانواده ساخته شد. کد دعوت را برای اعضا بفرست."
+                                SyncScheduler.enqueueNow(androidx.compose.ui.platform.LocalContext.current)
+                            } catch (e: Exception) {
+                                error = e.message ?: "ساخت خانواده انجام نشد."
+                            } finally { loading = false }
+                        }
+                    },
+                    enabled = !loading && familyName.trim().length >= 2,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("ایجاد فضای خانوادگی") }
+            }
+            Column(
+                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(15.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("عضویت با کد دعوت", color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                OutlinedTextField(
+                    value = joinCode,
+                    onValueChange = { joinCode = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(10) },
+                    label = { Text("کد دعوت خانواده") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            loading = true; error = null; message = null
+                            try {
+                                val id = withContext(Dispatchers.IO) { client.joinFamily(joinCode, session) }
+                                families = withContext(Dispatchers.IO) { client.getFamilies(session) }
+                                val family = families.firstOrNull { it.id == id }
+                                val name = family?.name ?: "خانواده مشترک"
+                                onFamilyChanged(id, name)
+                                message = "با موفقیت عضو خانواده شدی. حساب‌های مالی فعلی‌ات مشترک شدند."
+                                joinCode = ""
+                                SyncScheduler.enqueueNow(androidx.compose.ui.platform.LocalContext.current)
+                            } catch (e: Exception) {
+                                error = e.message ?: "عضویت در خانواده انجام نشد."
+                            } finally { loading = false }
+                        }
+                    },
+                    enabled = !loading && joinCode.length >= 6,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("پیوستن به خانواده") }
+            }
+        }
+
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        error?.let { Text(it, color = Red, fontSize = 12.sp) }
+        message?.let { Text(it, color = Mint, fontSize = 12.sp) }
+        if (families.size > 1) {
+            Text("فضاهای خانوادگی شما", color = White, fontWeight = FontWeight.SemiBold)
+            families.forEach { family ->
+                Row(
+                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp))
+                        .clickable { onFamilyChanged(family.id, family.name) }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(family.name, color = White)
+                        Text(if (family.role == "owner") "مدیر" else "عضو", color = Muted, fontSize = 11.sp)
+                    }
+                    if (family.id == activeSpaceId) Icon(Icons.Rounded.CheckCircle, null, tint = Mint)
                 }
             }
         }
