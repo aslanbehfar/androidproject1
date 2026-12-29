@@ -27,6 +27,13 @@ create table if not exists public.finance_records (
   deleted_at timestamptz
 );
 
+
+create index if not exists idx_finance_records_owner on public.finance_records(owner_id);
+create index if not exists idx_finance_records_space on public.finance_records(shared_space_id);
+drop trigger if exists set_updated_at on public.finance_records;
+create trigger set_updated_at before update on public.finance_records
+for each row execute function public.set_updated_at();
+
 alter table public.family_invites enable row level security;
 -- No direct client policies: invite codes are only returned by controlled RPCs.
 
