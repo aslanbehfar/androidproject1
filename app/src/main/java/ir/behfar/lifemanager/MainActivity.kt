@@ -286,6 +286,7 @@ fun LifeManagerApp(
                             else -> when (activeModule) {
                                 "vehicle" -> LifestyleScreen(session!!.userId, repository, "vehicle", onBack = { selected = 0 })
                                 "health" -> LifestyleScreen(session!!.userId, repository, "health", onBack = { selected = 0 })
+                                "events" -> LifestyleScreen(session!!.userId, repository, "events", onBack = { selected = 0 })
                                 "installments" -> FinanceRecordsScreen(session!!.userId, repository, "installments", familySpaceId) { selected = 0 }
                                 else -> Dashboard(
                                     modifier = Modifier,
@@ -716,7 +717,8 @@ private fun Dashboard(
             Triple("مدیریت کارها", Icons.Rounded.TaskAlt, 2),
             Triple("خودرو", Icons.Rounded.DirectionsCar, 4),
             Triple("اقساط", Icons.Rounded.Payments, 4),
-            Triple("سلامت", Icons.Rounded.Favorite, 4)
+            Triple("سلامت", Icons.Rounded.Favorite, 4),
+            Triple("مناسبت‌ها", Icons.Rounded.CalendarMonth, 4)
         )
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             shortcuts.chunked(3).forEach { group ->
@@ -728,6 +730,7 @@ private fun Dashboard(
                                     if (item.first == "اقساط") onOpenModule("installments")
                                     else if (item.first == "خودرو") onOpenModule("vehicle")
                                     else if (item.first == "سلامت") onOpenModule("health")
+                                    else if (item.first == "مناسبت‌ها") onOpenModule("events")
                                     else onNavigate(item.third)
                                 }.padding(7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -997,14 +1000,19 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
         }
     }
     val isVehicle = module == "vehicle"
-    val types = if (isVehicle) listOf("خودرو و مشخصات", "کارکرد کیلومتر", "سوخت‌گیری", "هزینه خودرو", "سرویس دوره‌ای", "تعمیرات", "بیمه و مدارک") else listOf("وزن و شاخص بدن", "ورزش و تمرین", "تغذیه و کالری", "آب مصرفی", "خواب", "دارو و مکمل", "آزمایش", "فشار خون و ضربان")
+    val isEvent = module == "events"
+    val types = when {
+        isVehicle -> listOf("خودرو و مشخصات", "کارکرد کیلومتر", "سوخت‌گیری", "هزینه خودرو", "سرویس دوره‌ای", "تعمیرات", "بیمه و مدارک")
+        isEvent -> listOf("تولد", "سالگرد", "قرار ملاقات", "جلسه", "سفر", "مناسبت دیگر")
+        else -> listOf("وزن و شاخص بدن", "ورزش و تمرین", "تغذیه و کالری", "آب مصرفی", "خواب", "دارو و مکمل", "آزمایش", "فشار خون و ضربان")
+    }
     var selectedType by remember { mutableStateOf(types.first()) }
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LifestyleRecordEntity?>(null) }
     var deleting by remember { mutableStateOf<LifestyleRecordEntity?>(null) }
     var title by remember { mutableStateOf("") }
     var value by remember { mutableStateOf("") }
-    var unit by remember { mutableStateOf(if (isVehicle) "تومان" else "کیلوگرم") }
+    var unit by remember { mutableStateOf(if (isVehicle) "تومان" else if (isEvent) "" else "کیلوگرم") }
     var details by remember { mutableStateOf("") }
     var eventDateText by remember { mutableStateOf("") }
     var reminder by remember { mutableStateOf("") }
@@ -1042,7 +1050,7 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
         selectedType = item?.recordType ?: types.first()
         title = item?.title.orEmpty()
         value = item?.value?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
-        unit = item?.unit ?: if (isVehicle) "تومان" else "کیلوگرم"
+        unit = item?.unit ?: if (isVehicle) "تومان" else if (isEvent) "" else "کیلوگرم"
         details = item?.details.orEmpty()
         eventDateText = item?.let { lifestyleJalaliText(it.eventAt) } ?: lifestyleJalaliText(System.currentTimeMillis())
         reminder = item?.reminderAt?.let { lifestyleJalaliText(it) }.orEmpty()
@@ -1055,14 +1063,14 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "بازگشت", tint = White) }
             Column(Modifier.weight(1f)) {
-                Text(if (isVehicle) "مدیریت خودرو" else "سلامت من", color = White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text(if (isVehicle) "سوابق، هزینه‌ها و سرویس‌های خودرو" else "ثبت و پیگیری شاخص‌های سلامتی", color = Muted, fontSize = 11.sp)
+                Text(if (isVehicle) "مدیریت خودرو" else if (isEvent) "مناسبت‌ها و قرارها" else "سلامت من", color = White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text(if (isVehicle) "سوابق، هزینه‌ها و سرویس‌های خودرو" else if (isEvent) "تولدها، سالگردها و قرارهای مهم" else "ثبت و پیگیری شاخص‌های سلامتی", color = Muted, fontSize = 11.sp)
             }
             IconButton(onClick = { openEditor(null) }) { Icon(Icons.Rounded.AddCircle, "افزودن", tint = Mint) }
         }
         Row(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(13.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (isVehicle) "هزینه‌های ثبت‌شده خودرو" else "ثبت‌های سلامت", color = Muted, fontSize = 11.sp)
+                Text(if (isVehicle) "هزینه‌های ثبت‌شده خودرو" else if (isEvent) "مناسبت‌های ثبت‌شده" else "ثبت‌های سلامت", color = Muted, fontSize = 11.sp)
                 Text(if (isVehicle) "${totalCost.toLong()} تومان" else "${records.size} مورد ثبت‌شده", color = Mint, fontWeight = FontWeight.Bold, fontSize = 19.sp)
             }
             Text("${records.size} رکورد", color = White, fontSize = 12.sp)
@@ -1076,7 +1084,7 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
         if (visible.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(if (isVehicle) Icons.Rounded.DirectionsCar else Icons.Rounded.FavoriteBorder, null, tint = Muted, modifier = Modifier.size(42.dp))
+                    Icon(if (isVehicle) Icons.Rounded.DirectionsCar else if (isEvent) Icons.Rounded.CalendarMonth else Icons.Rounded.FavoriteBorder, null, tint = Muted, modifier = Modifier.size(42.dp))
                     Text("در این دسته هنوز اطلاعاتی ثبت نشده", color = Muted, fontSize = 12.sp)
                     TextButton(onClick = { openEditor(null) }) { Text("ثبت اولین مورد") }
                 }
@@ -1086,7 +1094,7 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
                 items(visible.size) { i ->
                     val item = visible[i]
                     Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(13.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (isVehicle) Icons.Rounded.DirectionsCar else Icons.Rounded.MonitorHeart, null, tint = Mint, modifier = Modifier.size(25.dp))
+                        Icon(if (isVehicle) Icons.Rounded.DirectionsCar else if (isEvent) Icons.Rounded.CalendarMonth else Icons.Rounded.MonitorHeart, null, tint = Mint, modifier = Modifier.size(25.dp))
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
@@ -1110,11 +1118,13 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
                 item {
                     Text("نوع اطلاعات", color = Muted)
                     types.forEach { type -> FilterChip(selected = selectedType == type, onClick = { selectedType = type }, label = { Text(type, fontSize = 11.sp) }) }
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(if (isVehicle) "عنوان / مدل / نام خودرو" else "عنوان / شرح") }, singleLine = true)
-                    OutlinedTextField(value = value, onValueChange = { value = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("مقدار عددی (اختیاری)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                    OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text("واحد (مثلاً تومان، کیلومتر، کیلوگرم)") }, singleLine = true)
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(if (isVehicle) "عنوان / مدل / نام خودرو" else if (isEvent) "عنوان مناسبت یا قرار" else "عنوان / شرح") }, singleLine = true)
+                    if (!isEvent) {
+                        OutlinedTextField(value = value, onValueChange = { value = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("مقدار عددی (اختیاری)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                        OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text("واحد (مثلاً تومان، کیلومتر، کیلوگرم)") }, singleLine = true)
+                    }
                     OutlinedTextField(value = details, onValueChange = { details = it }, label = { Text("توضیحات / مشخصات / نتیجه") }, minLines = 2)
-                    OutlinedTextField(value = eventDateText, onValueChange = { eventDateText = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '/' } }, label = { Text("تاریخ ثبت (شمسی، سال-ماه-روز)") }, singleLine = true)
+                    OutlinedTextField(value = eventDateText, onValueChange = { eventDateText = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '/' } }, label = { Text(if (isEvent) "تاریخ مناسبت (شمسی، سال-ماه-روز)" else "تاریخ ثبت (شمسی، سال-ماه-روز)") }, singleLine = true)
                     OutlinedTextField(value = reminder, onValueChange = { reminder = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '/' } }, label = { Text("تاریخ یادآوری شمسی (اختیاری)") }, singleLine = true)
                     error?.let { Text(it, color = Red, fontSize = 11.sp) }
                 }
@@ -1140,7 +1150,7 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
                 ))
                 if (reminderAt != null) {
                     ir.behfar.lifemanager.data.local.LocalReminderScheduler.schedule(
-                        appContext, savedId, title.trim(), details.trim(), reminderAt
+                        appContext, savedId, title.trim(), details.trim().ifBlank { if (isEvent) "زمان این مناسبت رسیده است." else "زمان یادآوری رسیده است." }, reminderAt
                     )
                 } else {
                     ir.behfar.lifemanager.data.local.LocalReminderScheduler.cancel(appContext, savedId)
