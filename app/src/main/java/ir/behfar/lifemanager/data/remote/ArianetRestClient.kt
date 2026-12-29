@@ -2,6 +2,8 @@ package ir.behfar.lifemanager.data.remote
 
 import ir.behfar.lifemanager.data.local.AccountEntity
 import ir.behfar.lifemanager.data.local.FinanceRecordEntity
+import ir.behfar.lifemanager.data.local.LifestyleRecordEntity
+import ir.behfar.lifemanager.data.local.DailyNoteEntity
 import ir.behfar.lifemanager.data.local.TaskEntity
 import ir.behfar.lifemanager.data.local.TransactionEntity
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -38,6 +40,60 @@ class ArianetRestClient(
 
     fun upsertFinanceRecord(value: FinanceRecordEntity, session: ArianetSession) =
         upsert("finance_records", financeRecordJson(value), session)
+
+    fun upsertLifestyleRecord(value: LifestyleRecordEntity, session: ArianetSession) =
+        upsert("lifestyle_records", lifestyleRecordJson(value), session)
+
+    fun upsertDailyNote(value: DailyNoteEntity, session: ArianetSession) {
+        val payload = JSONObject()
+            .put("owner_id", value.userId)
+            .put("date_key", value.dateKey)
+            .put("content", value.content)
+            .put("updated_at", iso(value.updatedAt))
+        val request = Request.Builder()
+            .url("${ArianetConfig.BASE_URL}/rest/v1/daily_notes?on_conflict=owner_id,date_key")
+            .header("apikey", ArianetConfig.ANON_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .header("Content-Type", "application/json")
+            .header("Prefer", "resolution=merge-duplicates,return=minimal")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        execute(request)
+    }
+
+    fun pullLifestyleRecords(session: ArianetSession): List<LifestyleRecordEntity> =
+        getOwnerRows("lifestyle_records", session).let { rows ->
+            (0 until rows.length()).mapNotNull { i ->
+                val j = rows.optJSONObject(i) ?: return@mapNotNull null
+                LifestyleRecordEntity(
+                    id = j.optString("id"),
+                    userId = j.optString("owner_id"),
+                    module = j.optString("module"),
+                    recordType = j.optString("record_type"),
+                    title = j.optString("title"),
+                    value = if (j.isNull("value")) null else j.optDouble("value"),
+                    unit = j.optString("unit"),
+                    details = j.optString("details"),
+                    eventAt = epoch(j.optString("event_at")),
+                    reminderAt = nullableString(j, "reminder_at")?.let(::epoch),
+                    updatedAt = epoch(j.optString("updated_at")),
+                    isDeleted = !j.isNull("deleted_at")
+                )
+            }
+        }
+
+    fun pullDailyNotes(session: ArianetSession): List<DailyNoteEntity> =
+        getOwnerRows("daily_notes", session).let { rows ->
+            (0 until rows.length()).mapNotNull { i ->
+                val j = rows.optJSONObject(i) ?: return@mapNotNull null
+                DailyNoteEntity(
+                    userId = j.optString("owner_id"),
+                    dateKey = j.optString("date_key"),
+                    content = j.optString("content"),
+                    updatedAt = epoch(j.optString("updated_at"))
+                )
+            }
+        }
 
     fun upsertProfile(session: ArianetSession, displayName: String) {
         val payload = JSONObject()
@@ -175,6 +231,19 @@ class ArianetRestClient(
             }
         }
 
+    private fun getOwnerRows(table: String, session: ArianetSession): JSONArray {
+        val url = (ArianetConfig.BASE_URL + "/rest/v1/" + table).toHttpUrl().newBuilder()
+            .addQueryParameter("select", "*")
+            .addQueryParameter("owner_id", "eq.${session.userId}")
+        val request = Request.Builder()
+            .url(url.build())
+            .header("apikey", ArianetConfig.ANON_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .get()
+            .build()
+        return executeJson(request) as? JSONArray ?: JSONArray()
+    }
+
     private fun getRows(table: String, session: ArianetSession, spaceId: String?): JSONArray {
         val url = (ArianetConfig.BASE_URL + "/rest/v1/" + table).toHttpUrl().newBuilder()
             .addQueryParameter("select", "*")
@@ -282,6 +351,19 @@ class ArianetRestClient(
         .put("details", value.details)
         .put("due_at", value.dueAt?.let(::iso) ?: JSONObject.NULL)
         .put("paid_month_key", value.paidMonthKey ?: JSONObject.NULL)
+        .put("deleted_at", if (value.isDeleted) isoNow() else JSONObject.NULL)
+
+    private fun lifestyleRecordJson(value: LifestyleRecordEntity) = JSONObject()
+        .put("id", value.id)
+        .put("owner_id", value.userId)
+        .put("module", value.module)
+        .put("record_type", value.recordType)
+        .put("title", value.title)
+        .put("value", value.value ?: JSONObject.NULL)
+        .put("unit", value.unit)
+        .put("details", value.details)
+        .put("event_at", iso(value.eventAt))
+        .put("reminder_at", value.reminderAt?.let(::iso) ?: JSONObject.NULL)
         .put("deleted_at", if (value.isDeleted) isoNow() else JSONObject.NULL)
 
     private fun taskJson(value: TaskEntity) = JSONObject()
