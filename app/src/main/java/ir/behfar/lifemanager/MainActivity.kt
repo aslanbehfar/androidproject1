@@ -1009,8 +1009,18 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
     val isEvent = module == "events"
     val isHabit = module == "habits"
     val isGoal = module == "goals"
-    val todayKey = LocalDate.now(ZoneId.of("Asia/Tehran")).toString()
-    val completedHabits = records.count { it.lastCompletedDateKey == todayKey }
+    val habitToday = LocalDate.now(ZoneId.of("Asia/Tehran"))
+    fun habitPeriodKey(frequency: String): String = when (frequency) {
+        "هفتگی" -> habitToday.with(java.time.DayOfWeek.MONDAY).toString()
+        "ماهانه" -> java.time.YearMonth.from(habitToday).toString()
+        else -> habitToday.toString()
+    }
+    fun habitPeriodLabel(frequency: String): String = when (frequency) {
+        "هفتگی" -> "این هفته"
+        "ماهانه" -> "این ماه"
+        else -> "امروز"
+    }
+    val completedHabits = records.count { it.lastCompletedDateKey == habitPeriodKey(it.recordType) }
     val types = when {
         isVehicle -> listOf("خودرو و مشخصات", "کارکرد کیلومتر", "سوخت‌گیری", "هزینه خودرو", "سرویس دوره‌ای", "تعمیرات", "بیمه و مدارک")
         isEvent -> listOf("تولد", "سالگرد", "قرار ملاقات", "جلسه", "سفر", "مناسبت دیگر")
@@ -1118,7 +1128,10 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
                                 Box(Modifier.fillMaxWidth().height(6.dp).background(Panel2, RoundedCornerShape(6.dp))) {
                                     Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Mint, RoundedCornerShape(6.dp)))
                                 }
-                            } else if (item.value != null) Text("${item.value} ${item.unit}", color = Mint, fontSize = 12.sp)
+                            } else if (item.value != null) Text(
+                                if (isHabit) "هدف: ${item.value} ${item.unit} در هر دوره" else "${item.value} ${item.unit}",
+                                color = Mint, fontSize = 12.sp
+                            )
                             Text("تاریخ: ${lifestyleJalaliText(item.eventAt)}".toPersianDigits(), color = Muted, fontSize = 10.sp)
                             if (item.details.isNotBlank()) Text(item.details, color = Muted, fontSize = 11.sp, maxLines = 2)
                             if (item.reminderAt != null) Text("یادآوری: ${lifestyleJalaliText(item.reminderAt)}".toPersianDigits(), color = Blue, fontSize = 10.sp)
@@ -1126,15 +1139,15 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
                         if (isHabit) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Checkbox(
-                                    checked = item.lastCompletedDateKey == todayKey,
+                                    checked = item.lastCompletedDateKey == habitPeriodKey(item.recordType),
                                     onCheckedChange = { checked ->
                                         scope.launch {
-                                            repository.saveLifestyleRecord(item.copy(lastCompletedDateKey = if (checked) todayKey else null))
+                                            repository.saveLifestyleRecord(item.copy(lastCompletedDateKey = if (checked) habitPeriodKey(item.recordType) else null))
                                         }
                                     },
                                     colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted, checkmarkColor = Bg)
                                 )
-                                Text("امروز", color = Muted, fontSize = 9.sp)
+                                Text(habitPeriodLabel(item.recordType), color = Muted, fontSize = 9.sp)
                             }
                         }
                         IconButton(onClick = { openEditor(item) }) { Icon(Icons.Rounded.Edit, "ویرایش", tint = Blue) }
