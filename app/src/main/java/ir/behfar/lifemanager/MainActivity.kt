@@ -1203,7 +1203,6 @@ private fun TaskCalendarScreen(
                         Box(Modifier.weight(1f).height(31.dp),contentAlignment=Alignment.Center) {
                             if(day>0) {
                                 val date=jalaliToGregorian(jalali.year,jalali.month,day)
-                                val hasTask=date in taskDates
                                 val hasNote=date.toString() in noteDates
                                 Column(
                                     Modifier.fillMaxWidth().padding(1.dp)
