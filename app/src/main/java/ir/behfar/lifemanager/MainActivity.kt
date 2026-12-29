@@ -383,6 +383,8 @@ private fun Dashboard(
     repository: LifeManagerRepository
 ) {
     val accounts by repository.observeAccounts(userId).collectAsState(initial = emptyList())
+    val transactions by repository.observeTransactions(userId).collectAsState(initial = emptyList())
+    val totalAssets = accounts.sumOf { it.openingBalanceToman } + transactions.sumOf { if (it.type == "income") it.amountToman else -it.amountToman }
     val today = remember { LocalDate.now() }
     val jalali = remember(today) { gregorianToJalali(today) }
     val monthNames = listOf("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")
@@ -404,7 +406,7 @@ private fun Dashboard(
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text("دارایی کل من", color = Muted, fontSize = 12.sp)
-                Text("${accounts.sumOf { it.openingBalanceToman }} تومان", color = White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("$totalAssets تومان", color = White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("تعداد حساب‌ها", color = Muted, fontSize = 11.sp)
@@ -982,6 +984,7 @@ private fun FinanceRecordsScreen(userId: String, repository: LifeManagerReposito
 @Composable
 private fun AccountsScreen(userId: String, repository: LifeManagerRepository, onBack: () -> Unit) {
     val accounts by repository.observeAccounts(userId).collectAsState(initial = emptyList())
+    val transactions by repository.observeTransactions(userId).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showEditor by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
@@ -1010,9 +1013,9 @@ private fun AccountsScreen(userId: String, repository: LifeManagerRepository, on
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { openEditor(null) }) { Icon(Icons.Rounded.AddCircle, "افزودن حساب", tint = Mint) }
         }
-        val total = accounts.sumOf { it.openingBalanceToman }
+        val total = accounts.sumOf { it.openingBalanceToman } + transactions.sumOf { if (it.type == "income") it.amountToman else -it.amountToman }
         Column(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(18.dp)).padding(18.dp)) {
-            Text("مجموع موجودی اولیه", color = Muted, fontSize = 13.sp)
+            Text("دارایی کل با احتساب درآمد و هزینه", color = Muted, fontSize = 13.sp)
             Text("$total تومان", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         if (accounts.isEmpty()) {
@@ -1025,6 +1028,8 @@ private fun AccountsScreen(userId: String, repository: LifeManagerRepository, on
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(accounts.size) { index ->
                     val account = accounts[index]
+                    val accountTransactions = transactions.filter { it.accountId == account.id }
+                    val currentBalance = account.openingBalanceToman + accountTransactions.sumOf { if (it.type == "income") it.amountToman else -it.amountToman }
                     Row(
                         Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp))
                             .clickable { detailsAccount = account }.padding(16.dp),
@@ -1038,7 +1043,7 @@ private fun AccountsScreen(userId: String, repository: LifeManagerRepository, on
                             if (account.note.isNotBlank()) Text(account.note, color = Muted, fontSize = 11.sp, maxLines = 1)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("${account.openingBalanceToman} تومان", color = Mint, fontWeight = FontWeight.Bold)
+                            Text("$currentBalance تومان", color = Mint, fontWeight = FontWeight.Bold)
                             Row {
                                 IconButton(onClick = { openEditor(account) }) {
                                     Icon(Icons.Rounded.Edit, "ویرایش حساب", tint = Blue)
