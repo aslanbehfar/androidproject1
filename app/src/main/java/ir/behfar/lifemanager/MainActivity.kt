@@ -902,8 +902,29 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
     var value by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf(if (isVehicle) "تومان" else "کیلوگرم") }
     var details by remember { mutableStateOf("") }
+    var eventDateText by remember { mutableStateOf("") }
     var reminder by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    fun parseLifestyleJalaliDate(raw: String): LocalDate? {
+        val normalized = raw.map { ch ->
+            when (ch) {
+                in '۰'..'۹' -> ('0'.code + ch.code - '۰'.code).toChar()
+                in '٠'..'٩' -> ('0'.code + ch.code - '٠'.code).toChar()
+                else -> ch
+            }
+        }.joinToString("").replace('/', '-')
+        val parts = normalized.split('-')
+        if (parts.size != 3) return null
+        val year = parts[0].toIntOrNull() ?: return null
+        val month = parts[1].toIntOrNull() ?: return null
+        val day = parts[2].toIntOrNull() ?: return null
+        if (month !in 1..12 || day !in 1..31) return null
+        return runCatching { jalaliToGregorian(year, month, day) }.getOrNull()
+    }
+    fun lifestyleJalaliText(timestamp: Long): String {
+        val j = gregorianToJalali(Instant.ofEpochMilli(timestamp).atZone(ZoneId.of("Asia/Tehran")).toLocalDate())
+        return "%04d-%02d-%02d".format(j.year, j.month, j.day)
+    }
     fun openEditor(item: LifestyleRecordEntity?) {
         editing = item
         selectedType = item?.recordType ?: types.first()
@@ -911,7 +932,8 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
         value = item?.value?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
         unit = item?.unit ?: if (isVehicle) "تومان" else "کیلوگرم"
         details = item?.details.orEmpty()
-        reminder = item?.reminderAt?.let { java.time.Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Tehran")).toLocalDate().toString() }.orEmpty()
+        eventDateText = item?.let { lifestyleJalaliText(it.eventAt) } ?: lifestyleJalaliText(System.currentTimeMillis())
+        reminder = item?.reminderAt?.let { lifestyleJalaliText(it) }.orEmpty()
         error = null
         showEditor = true
     }
@@ -957,9 +979,9 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
                         Column(Modifier.weight(1f)) {
                             Text(item.title, color = White, fontWeight = FontWeight.SemiBold)
                             if (item.value != null) Text("${item.value} ${item.unit}", color = Mint, fontSize = 12.sp)
-                            Text(java.time.Instant.ofEpochMilli(item.eventAt).atZone(ZoneId.of("Asia/Tehran")).toLocalDate().toString(), color = Muted, fontSize = 10.sp)
+                            Text("تاریخ: ${lifestyleJalaliText(item.eventAt)}".toPersianDigits(), color = Muted, fontSize = 10.sp)
                             if (item.details.isNotBlank()) Text(item.details, color = Muted, fontSize = 11.sp, maxLines = 2)
-                            if (item.reminderAt != null) Text("یادآوری: ${java.time.Instant.ofEpochMilli(item.reminderAt).atZone(ZoneId.of("Asia/Tehran")).toLocalDate()}", color = Blue, fontSize = 10.sp)
+                            if (item.reminderAt != null) Text("یادآوری: ${lifestyleJalaliText(item.reminderAt)}".toPersianDigits(), color = Blue, fontSize = 10.sp)
                         }
                         IconButton(onClick = { openEditor(item) }) { Icon(Icons.Rounded.Edit, "ویرایش", tint = Blue) }
                         IconButton(onClick = { deleting = item }) { Icon(Icons.Rounded.DeleteOutline, "حذف", tint = Red) }
@@ -980,22 +1002,27 @@ private fun LifestyleScreen(userId: String, repository: LifeManagerRepository, m
                     OutlinedTextField(value = value, onValueChange = { value = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("مقدار عددی (اختیاری)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text("واحد (مثلاً تومان، کیلومتر، کیلوگرم)") }, singleLine = true)
                     OutlinedTextField(value = details, onValueChange = { details = it }, label = { Text("توضیحات / مشخصات / نتیجه") }, minLines = 2)
-                    OutlinedTextField(value = reminder, onValueChange = { reminder = it }, label = { Text("تاریخ یادآوری (اختیاری، YYYY-MM-DD)") }, singleLine = true)
+                    OutlinedTextField(value = eventDateText, onValueChange = { eventDateText = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '/' } }, label = { Text("تاریخ ثبت (شمسی، سال-ماه-روز)") }, singleLine = true)
+                    OutlinedTextField(value = reminder, onValueChange = { reminder = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '/' } }, label = { Text("تاریخ یادآوری شمسی (اختیاری)") }, singleLine = true)
                     error?.let { Text(it, color = Red, fontSize = 11.sp) }
                 }
             }
         },
         confirmButton = { TextButton(onClick = {
             val parsed = value.toDoubleOrNull()
-            val reminderAt = reminder.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it).atStartOfDay(ZoneId.of("Asia/Tehran")).toInstant().toEpochMilli() }.getOrNull() }
+            val eventDate = parseLifestyleJalaliDate(eventDateText)
+            val reminderDate = reminder.takeIf { it.isNotBlank() }?.let(::parseLifestyleJalaliDate)
+            val eventAt = eventDate?.atStartOfDay(ZoneId.of("Asia/Tehran"))?.toInstant()?.toEpochMilli()
+            val reminderAt = reminderDate?.atStartOfDay(ZoneId.of("Asia/Tehran"))?.toInstant()?.toEpochMilli()
             if (title.isBlank()) error = "عنوان را وارد کن."
             else if (value.isNotBlank() && (parsed == null || parsed < 0)) error = "مقدار عددی معتبر وارد کن."
-            else if (reminder.isNotBlank() && reminderAt == null) error = "تاریخ یادآوری را به شکل YYYY-MM-DD وارد کن."
+            else if (eventAt == null) error = "تاریخ ثبت شمسی معتبر وارد کن."
+            else if (reminder.isNotBlank() && reminderAt == null) error = "تاریخ یادآوری شمسی معتبر وارد کن."
             else scope.launch {
                 repository.saveLifestyleRecord(LifestyleRecordEntity(
                     id = editing?.id ?: java.util.UUID.randomUUID().toString(), userId = userId,
                     module = module, recordType = selectedType, title = title.trim(), value = parsed,
-                    unit = unit.trim(), details = details.trim(), eventAt = editing?.eventAt ?: System.currentTimeMillis(),
+                    unit = unit.trim(), details = details.trim(), eventAt = eventAt,
                     reminderAt = reminderAt
                 ))
                 showEditor = false
